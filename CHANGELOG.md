@@ -48,6 +48,8 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 - Time to full and the charging rate always show. While the battery holds at
   its limit they read "—" and "0W".
 - Resources follow the `resources/app.*` layout.
+- New app icon in the Ledger family: a dark tile with an off-white battery
+  mark, plus a 16 px symbolic version. The fork's gradient logo is gone.
 
 ### Fixed
 

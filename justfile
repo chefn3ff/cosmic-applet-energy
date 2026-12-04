@@ -10,6 +10,8 @@ desktop-dst := prefix / 'share' / 'applications' / appid + '.desktop'
 metainfo-dst := prefix / 'share' / 'metainfo' / appid + '.metainfo.xml'
 icons-src := 'resources' / 'icons' / 'hicolor' / 'scalable' / 'apps'
 icons-dst := prefix / 'share' / 'icons' / 'hicolor' / 'scalable' / 'apps'
+symbolic-src := 'resources' / 'icons' / 'hicolor' / 'symbolic' / 'apps' / 'icon-symbolic.svg'
+symbolic-dst := prefix / 'share' / 'icons' / 'hicolor' / 'symbolic' / 'apps' / appid + '-symbolic.svg'
 
 # Build the release binary
 default: build-release
@@ -36,10 +38,11 @@ install:
     install -Dm0644 resources/app.desktop "{{desktop-dst}}"
     install -Dm0644 resources/app.metainfo.xml "{{metainfo-dst}}"
     install -Dm0644 "{{icons-src}}/icon.svg" "{{icons-dst}}/{{appid}}.svg"
+    install -Dm0644 "{{symbolic-src}}" "{{symbolic-dst}}"
 
 # Remove everything install put in place
 uninstall:
-    rm -f "{{bin-dst}}" "{{desktop-dst}}" "{{metainfo-dst}}" "{{icons-dst}}/{{appid}}.svg"
+    rm -f "{{bin-dst}}" "{{desktop-dst}}" "{{metainfo-dst}}" "{{icons-dst}}/{{appid}}.svg" "{{symbolic-dst}}"
 
 clean:
     cargo clean
