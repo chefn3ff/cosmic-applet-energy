@@ -4,6 +4,7 @@ mod history;
 mod localize;
 mod power;
 mod style;
+mod topup;
 
 use crate::app::PowerMonitor;
 use localize::localize;

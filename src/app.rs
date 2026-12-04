@@ -12,6 +12,7 @@ use crate::fl;
 use crate::history::{self, HourBar, Sample};
 use crate::power::{self, PowerState};
 use crate::style;
+use crate::topup;
 
 const ID: &str = "io.github.chefn3ff.cosmic-applet-power";
 
@@ -70,6 +71,9 @@ pub struct PowerMonitor {
     error: Option<String>,
     /// Readings since the popup opened, to pace the D-Bus refreshes.
     ticks: u32,
+    /// A "Top up to 100% once" is running: the limit is lifted until the
+    /// battery is full, then put back.
+    top_up: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -81,6 +85,7 @@ pub enum Message {
     Power(PowerState),
     History(Result<Vec<Sample>, String>),
     SetLimit(bool),
+    SetTopUp(bool),
     SetProfile(String),
     Applied(Result<(), String>),
 }
@@ -182,32 +187,36 @@ impl PowerMonitor {
 
     fn saver_section(&self) -> Option<Element<'_, Message>> {
         let (_, end) = self.power.thresholds?;
-        let on = end < 100;
-        let knob = style::block(12.0, if on { style::TEXT } else { style::MUTED });
-        let track = if on {
-            row![Space::new().width(Length::Fill), knob]
-        } else {
-            row![knob, Space::new().width(Length::Fill)]
-        };
-        let toggle = button::custom(
-            container(track)
-                .width(Length::Fixed(38.0))
-                .height(Length::Fixed(20.0))
-                .padding(3),
-        )
-        .class(style::outline_button(on))
-        .padding(0)
-        .on_press_maybe((!self.busy).then_some(Message::SetLimit(!on)));
+        // During a top-up the daemon holds 100, but the 80% limit is still
+        // the setting: it comes back when the top-up finishes.
+        let limit_on = end < 100 || self.top_up;
 
-        Some(section(
-            fl!("saver-title"),
-            row![
-                style::label(fl!("charge-limit"), 13, style::TEXT).width(Length::Fill),
-                toggle,
-            ]
-            .align_y(Alignment::Center)
-            .into(),
-        ))
+        let mut rows = column![row![
+            style::label(fl!("charge-limit"), 13, style::TEXT).width(Length::Fill),
+            toggle(
+                limit_on,
+                (!self.busy).then_some(Message::SetLimit(!limit_on))
+            ),
+        ]
+        .align_y(Alignment::Center)]
+        .spacing(12);
+
+        if limit_on {
+            rows = rows.push(
+                row![
+                    style::label(fl!("top-up-once"), 13, style::MUTED)
+                        .font(style::mono_italic())
+                        .width(Length::Fill),
+                    toggle(
+                        self.top_up,
+                        (!self.busy).then_some(Message::SetTopUp(!self.top_up)),
+                    ),
+                ]
+                .align_y(Alignment::Center),
+            );
+        }
+
+        Some(section(fl!("saver-title"), rows.into()))
     }
 
     fn profile_section(&self) -> Option<Element<'_, Message>> {
@@ -245,6 +254,43 @@ impl PowerMonitor {
             fl!("profile-title"),
             row(buttons).spacing(8).into(),
         ))
+    }
+}
+
+/// Ledger-style square toggle: the knob sits right and bright when on.
+fn toggle<'a>(on: bool, press: Option<Message>) -> Element<'a, Message> {
+    let knob = style::block(12.0, if on { style::TEXT } else { style::MUTED });
+    let track = if on {
+        row![Space::new().width(Length::Fill), knob]
+    } else {
+        row![knob, Space::new().width(Length::Fill)]
+    };
+    button::custom(
+        container(track)
+            .width(Length::Fixed(38.0))
+            .height(Length::Fixed(20.0))
+            .padding(3),
+    )
+    .class(style::outline_button(on))
+    .padding(0)
+    .on_press_maybe(press)
+    .into()
+}
+
+fn limit_task(on: bool) -> Task<Action<Message>> {
+    let (start, end) = if on { LIMIT_ON } else { LIMIT_OFF };
+    Task::perform(power::set_thresholds(start, end), |result| {
+        Message::Applied(result.map_err(|e| {
+            log::warn!("{e}");
+            fl!("error-limit")
+        }))
+    })
+    .map(Action::App)
+}
+
+fn remember_top_up(on: bool) {
+    if let Err(e) = topup::set_pending(on) {
+        log::warn!("top-up state file: {e}");
     }
 }
 
@@ -769,6 +815,7 @@ impl cosmic::Application for PowerMonitor {
         log::info!("Starting Power applet");
         let app = PowerMonitor {
             core,
+            top_up: topup::pending(),
             ..Default::default()
         };
         app.apply_poll_interval();
@@ -833,7 +880,17 @@ impl cosmic::Application for PowerMonitor {
                         .collect::<Vec<_>>()
                         .join(", ")
                 );
+                let finished_top_up =
+                    self.top_up && !self.busy && topup::finished(&data.status, data.percentage);
                 self.battery = Some(data);
+
+                if finished_top_up {
+                    log::info!("top-up finished, restoring the charge limit");
+                    self.top_up = false;
+                    remember_top_up(false);
+                    self.busy = true;
+                    return limit_task(true);
+                }
 
                 if self.popup.is_some() {
                     self.ticks = self.ticks.wrapping_add(1);
@@ -863,16 +920,22 @@ impl cosmic::Application for PowerMonitor {
                 Err(e) => log::warn!("{e}"),
             },
             Message::SetLimit(on) => {
-                let (start, end) = if on { LIMIT_ON } else { LIMIT_OFF };
+                // Turning the limit off also ends any top-up in progress.
+                if !on && self.top_up {
+                    self.top_up = false;
+                    remember_top_up(false);
+                }
                 self.busy = true;
                 self.error = None;
-                return Task::perform(power::set_thresholds(start, end), |result| {
-                    Message::Applied(result.map_err(|e| {
-                        log::warn!("{e}");
-                        fl!("error-limit")
-                    }))
-                })
-                .map(Action::App);
+                return limit_task(on);
+            }
+            Message::SetTopUp(on) => {
+                self.top_up = on;
+                remember_top_up(on);
+                self.busy = true;
+                self.error = None;
+                // On: lift the limit to 100 for this charge. Off: put it back.
+                return limit_task(!on);
             }
             Message::SetProfile(profile) => {
                 self.busy = true;
@@ -888,6 +951,12 @@ impl cosmic::Application for PowerMonitor {
             Message::Applied(result) => {
                 self.busy = false;
                 self.error = result.err();
+                // A refused top-up never lifted the limit, so it can never
+                // finish: drop it rather than leave the toggle stuck on.
+                if self.error.is_some() && self.top_up {
+                    self.top_up = false;
+                    remember_top_up(false);
+                }
                 // Show what the daemon holds now, never what was asked for.
                 return power_task();
             }

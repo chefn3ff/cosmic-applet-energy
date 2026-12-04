@@ -23,3 +23,4 @@ profile-balanced = Balanced
 profile-performance = Performance
 error-limit = Couldn't change the charge limit
 error-profile = Couldn't change the power profile
+top-up-once = Top up to 100% once

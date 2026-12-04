@@ -96,7 +96,8 @@ pub fn used_percent(samples: &[Sample], now: u32) -> f64 {
         .windows(2)
         .filter(|pair| pair[1].state == DISCHARGING || pair[0].state == DISCHARGING)
         .map(|pair| (pair[0].value - pair[1].value).max(0.0))
-        .sum()
+        // Fold from +0.0: `sum()` of no drops is -0.0, which prints as "-0%".
+        .fold(0.0, |total, drop| total + drop)
 }
 
 #[cfg(test)]
@@ -167,6 +168,9 @@ mod tests {
 
     #[test]
     fn history_used_is_zero_on_ac() {
-        assert_eq!(used_percent(&[s(NOW - 2 * DAY, 79.0, 5)], NOW), 0.0);
+        let used = used_percent(&[s(NOW - 2 * DAY, 79.0, 5)], NOW);
+        assert_eq!(used, 0.0);
+        // Not -0.0, which would render as "-0%".
+        assert_eq!(format!("{used:.0}%"), "0%");
     }
 }

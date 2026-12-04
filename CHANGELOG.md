@@ -26,6 +26,8 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
   charging, and the percent used over the last 24 hours.
 - BATTERY SAVER: a "Charge to only 80%" toggle that sets system76-power's
   charge thresholds (70/80 on, 90/100 off).
+- "Top up to 100% once" lifts the charge limit for one full charge, then
+  puts the 80% limit back. A pending top-up survives an applet restart.
 - POWER PROFILE: Power-saver, Balanced and Performance buttons on
   `net.hadess.PowerProfiles`, kept in sync with changes made elsewhere.
 - A failed charge-limit or profile change shows a message and leaves the

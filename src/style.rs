@@ -145,6 +145,14 @@ pub fn mono_bold() -> Font {
     }
 }
 
+/// The mockup sets the top-up option in italics, as a sub-option of the limit.
+pub fn mono_italic() -> Font {
+    Font {
+        style: cosmic::iced::font::Style::Italic,
+        ..cosmic::font::mono()
+    }
+}
+
 /// Monospace text at a size and color: every string in the popup goes
 /// through this, so the type stays consistent.
 pub fn label<'a>(
