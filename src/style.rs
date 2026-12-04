@@ -12,6 +12,20 @@ pub const TEXT: Color = Color::from_rgb(0.95, 0.95, 0.95);
 pub const MUTED: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.45);
 /// The empty part of a bar.
 pub const TRACK: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.10);
+/// History bars for hours when the level sat still (on AC at a limit, or
+/// asleep).
+pub const DIM: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.22);
+/// Hairline between sections.
+pub const DIVIDER: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.08);
+/// Outline of an inactive control.
+pub const BORDER: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.25);
+/// Outline of the active control, and of any control under the pointer.
+pub const BORDER_ACTIVE: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.50);
+/// Fills for a control at rest, under the pointer, active and pressed.
+const FILL_REST: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.02);
+const FILL_HOVER: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.08);
+const FILL_ACTIVE: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.14);
+const FILL_PRESSED: Color = Color::from_rgba(1.0, 1.0, 1.0, 0.20);
 /// Ledger's amber, used only when the battery runs low.
 pub const WARN: Color = Color::from_rgb(0.92, 0.82, 0.55);
 /// Ledger's red, used only when the battery is nearly empty.
@@ -51,6 +65,73 @@ pub fn surface(theme: &cosmic::Theme) -> cosmic::widget::container::Style {
         },
         ..Default::default()
     }
+}
+
+fn control(background: Color, border: Color) -> cosmic::widget::button::Style {
+    cosmic::widget::button::Style {
+        background: Some(cosmic::iced::Background::Color(background)),
+        border_radius: RADIUS.into(),
+        border_width: 1.0,
+        border_color: border,
+        text_color: Some(TEXT),
+        icon_color: Some(TEXT),
+        ..Default::default()
+    }
+}
+
+/// Ledger's square outline control: a faint fill at rest, filled when
+/// `active`, brighter under the pointer, dimmed while disabled.
+pub fn outline_button(active: bool) -> cosmic::theme::Button {
+    let rest = if active {
+        (FILL_ACTIVE, BORDER_ACTIVE)
+    } else {
+        (FILL_REST, BORDER)
+    };
+    cosmic::theme::Button::Custom {
+        active: Box::new(move |_, _| control(rest.0, rest.1)),
+        disabled: Box::new(move |_| {
+            let mut style = control(rest.0, rest.1);
+            style.text_color = Some(MUTED);
+            style.icon_color = Some(MUTED);
+            style
+        }),
+        hovered: Box::new(move |_, _| {
+            control(if active { FILL_ACTIVE } else { FILL_HOVER }, BORDER_ACTIVE)
+        }),
+        pressed: Box::new(|_, _| control(FILL_PRESSED, BORDER_ACTIVE)),
+    }
+}
+
+/// A 1 px hairline across the popup.
+pub fn divider<'a, M: 'a>() -> cosmic::Element<'a, M> {
+    cosmic::widget::container(cosmic::widget::Space::new())
+        .width(cosmic::iced::Length::Fill)
+        .height(cosmic::iced::Length::Fixed(1.0))
+        .class(cosmic::theme::Container::custom(|_| {
+            cosmic::widget::container::Style {
+                background: Some(cosmic::iced::Background::Color(DIVIDER)),
+                ..Default::default()
+            }
+        }))
+        .into()
+}
+
+/// A solid square, for the toggle's knob.
+pub fn block<'a, M: 'a>(size: f32, color: Color) -> cosmic::Element<'a, M> {
+    cosmic::widget::container(cosmic::widget::Space::new())
+        .width(cosmic::iced::Length::Fixed(size))
+        .height(cosmic::iced::Length::Fixed(size))
+        .class(cosmic::theme::Container::custom(move |_| {
+            cosmic::widget::container::Style {
+                background: Some(cosmic::iced::Background::Color(color)),
+                border: cosmic::iced::Border {
+                    radius: 1.0.into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }
+        }))
+        .into()
 }
 
 pub fn mono() -> Font {

@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use crate::battery::{self, BatteryData};
 use crate::fl;
+use crate::history::{self, HourBar, Sample};
+use crate::power::{self, PowerState};
 use crate::style;
 
 const ID: &str = "io.github.chefn3ff.cosmic-applet-power";
@@ -26,6 +28,24 @@ static POLL_MS: AtomicU64 = AtomicU64::new(SLOW_POLL_MS);
 /// libcosmic's `popup_container` pins applet popups at 360 px wide.
 const POPUP_WIDTH: f32 = 360.0;
 
+/// While the popup is open, battery readings arrive every 250 ms. The
+/// profile and charge limit are re-read every 8th reading (2 s), so a change
+/// made elsewhere shows up quickly, and the history every 240th (1 min).
+const POWER_EVERY: u32 = 8;
+const HISTORY_EVERY: u32 = 240;
+
+/// "Charge to only 80%": system76-power stops at 80% and resumes below 70%.
+/// Off restores its full-charge profile (90/100).
+const LIMIT_ON: (u8, u8) = (70, 80);
+const LIMIT_OFF: (u8, u8) = (90, 100);
+
+/// The profiles in the mockup's order, with their label keys.
+const PROFILE_ORDER: [&str; 3] = ["power-saver", "balanced", "performance"];
+
+/// How far back the history asks UPower: two days, so the first of the 24
+/// bars has the level that was in force when it started.
+const HISTORY_SECONDS: u32 = 2 * 24 * 3600;
+
 fn poll_interval_ms(popup_open: bool) -> u64 {
     if popup_open {
         FAST_POLL_MS
@@ -41,6 +61,15 @@ pub struct PowerMonitor {
     /// The last good reading; `None` until the first poll, and whenever no
     /// battery can be read.
     battery: Option<BatteryData>,
+    power: PowerState,
+    history: Vec<Sample>,
+    /// A control change in flight: the controls stay disabled until the
+    /// daemon answers, so a double click can't race itself.
+    busy: bool,
+    /// The last failed change, shown under the controls until the next one.
+    error: Option<String>,
+    /// Readings since the popup opened, to pace the D-Bus refreshes.
+    ticks: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -49,6 +78,11 @@ pub enum Message {
     PopupClosed(Id),
     Update(BatteryData),
     NoBattery,
+    Power(PowerState),
+    History(Result<Vec<Sample>, String>),
+    SetLimit(bool),
+    SetProfile(String),
+    Applied(Result<(), String>),
 }
 
 impl PowerMonitor {
@@ -99,16 +133,145 @@ impl PowerMonitor {
 
         let (left, right) = stat_pairs(data);
 
-        container(
-            column![header, bar, stat_grid(left, right)]
-                .spacing(18)
-                .width(Length::Fill),
-        )
-        .padding([22, 20])
-        .width(Length::Fill)
-        .class(cosmic::theme::Container::custom(style::surface))
-        .into()
+        let mut body = column![header, bar, stat_grid(left, right)]
+            .spacing(18)
+            .width(Length::Fill);
+
+        if let Some(section) = self.history_section() {
+            body = body.push(section);
+        }
+        if let Some(section) = self.saver_section() {
+            body = body.push(section);
+        }
+        if let Some(section) = self.profile_section() {
+            body = body.push(section);
+        }
+        if let Some(error) = &self.error {
+            body = body.push(style::label(error.clone(), 12, style::WARN));
+        }
+
+        container(body)
+            .padding([22, 20])
+            .width(Length::Fill)
+            .class(cosmic::theme::Container::custom(style::surface))
+            .into()
     }
+
+    fn history_section(&self) -> Option<Element<'_, Message>> {
+        if self.history.is_empty() {
+            return None;
+        }
+        let now = unix_now();
+        let bars = history::hourly(&self.history, now);
+        if bars.iter().all(Option::is_none) {
+            return None;
+        }
+        let used = history::used_percent(&self.history, now);
+        Some(section(
+            fl!("history-title"),
+            column![
+                canvas::Canvas::<HistoryBars, Message, Theme>::new(HistoryBars { bars })
+                    .width(Length::Fill)
+                    .height(Length::Fixed(70.0)),
+                stat_grid(vec![(fl!("used-24h"), format!("{used:.0}%"))], Vec::new()),
+            ]
+            .spacing(14)
+            .into(),
+        ))
+    }
+
+    fn saver_section(&self) -> Option<Element<'_, Message>> {
+        let (_, end) = self.power.thresholds?;
+        let on = end < 100;
+        let knob = style::block(12.0, if on { style::TEXT } else { style::MUTED });
+        let track = if on {
+            row![Space::new().width(Length::Fill), knob]
+        } else {
+            row![knob, Space::new().width(Length::Fill)]
+        };
+        let toggle = button::custom(
+            container(track)
+                .width(Length::Fixed(38.0))
+                .height(Length::Fixed(20.0))
+                .padding(3),
+        )
+        .class(style::outline_button(on))
+        .padding(0)
+        .on_press_maybe((!self.busy).then_some(Message::SetLimit(!on)));
+
+        Some(section(
+            fl!("saver-title"),
+            row![
+                style::label(fl!("charge-limit"), 13, style::TEXT).width(Length::Fill),
+                toggle,
+            ]
+            .align_y(Alignment::Center)
+            .into(),
+        ))
+    }
+
+    fn profile_section(&self) -> Option<Element<'_, Message>> {
+        let available: Vec<&str> = PROFILE_ORDER
+            .iter()
+            .copied()
+            .filter(|name| self.power.profiles.iter().any(|p| p == name))
+            .collect();
+        if available.is_empty() {
+            return None;
+        }
+        let buttons = available.into_iter().map(|name| {
+            let active = self.power.active_profile.as_deref() == Some(name);
+            button::custom(
+                column![
+                    canvas::Canvas::<ProfileIcon, Message, Theme>::new(ProfileIcon {
+                        profile: name,
+                    })
+                    .width(Length::Fixed(18.0))
+                    .height(Length::Fixed(14.0)),
+                    style::label(profile_label(name), 12, style::TEXT),
+                ]
+                .spacing(6)
+                .align_x(Alignment::Center)
+                .width(Length::Fill),
+            )
+            .class(style::outline_button(active))
+            .padding([10, 4])
+            .width(Length::FillPortion(1))
+            .on_press_maybe((!self.busy && !active).then(|| Message::SetProfile(name.to_string())))
+            .into()
+        });
+
+        Some(section(
+            fl!("profile-title"),
+            row(buttons).spacing(8).into(),
+        ))
+    }
+}
+
+/// A divider, an uppercase section title, then the section's content.
+fn section<'a>(title: String, content: Element<'a, Message>) -> Element<'a, Message> {
+    column![
+        style::divider(),
+        style::label(title.to_uppercase(), 13, style::TEXT).font(style::mono_bold()),
+        content,
+    ]
+    .spacing(14)
+    .into()
+}
+
+fn profile_label(name: &str) -> String {
+    match name {
+        "power-saver" => fl!("profile-power-saver"),
+        "balanced" => fl!("profile-balanced"),
+        "performance" => fl!("profile-performance"),
+        other => other.to_string(),
+    }
+}
+
+fn unix_now() -> u32 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u32::try_from(d.as_secs()).unwrap_or(u32::MAX))
 }
 
 /// The uppercase line under the title. Unknown kernel states pass through so
@@ -140,24 +303,15 @@ fn stat_pairs(data: &BatteryData) -> (Vec<Stat>, Vec<Stat>) {
     }
 
     let mut right = Vec::new();
-    match data.status.as_str() {
-        "Charging" => {
-            if data.time_to_full > 0 {
-                right.push((fl!("time-to-full"), format_time(data.time_to_full)));
-            }
-            if data.energy_rate > 0.0 {
-                right.push((fl!("rate-charging"), format_watts(data.energy_rate)));
-            }
-        }
-        "Discharging" => {
-            if data.time_to_empty > 0 {
-                right.push((fl!("time-to-empty"), format_time(data.time_to_empty)));
-            }
-            if data.energy_rate > 0.0 {
-                right.push((fl!("rate-discharging"), format_watts(data.energy_rate)));
-            }
-        }
-        _ => {}
+    // The mockup always shows time and rate. On AC at a limit the battery
+    // really is taking 0 W and has no time to full, so those are shown as
+    // such rather than hidden.
+    if data.status == "Discharging" {
+        right.push((fl!("time-to-empty"), time_or_dash(data.time_to_empty)));
+        right.push((fl!("rate-discharging"), format_watts(data.energy_rate)));
+    } else {
+        right.push((fl!("time-to-full"), time_or_dash(data.time_to_full)));
+        right.push((fl!("rate-charging"), format_watts(data.energy_rate)));
     }
     (left, right)
 }
@@ -196,9 +350,19 @@ fn health_percentage(energy_full: f64, design: Option<f64>) -> Option<f64> {
     Some(energy_full / design * 100.0)
 }
 
-/// Tenths above 1 W, hundredths below, so an idle battery doesn't read 0.0W.
+fn time_or_dash(seconds: i64) -> String {
+    if seconds > 0 {
+        format_time(seconds)
+    } else {
+        "—".to_string()
+    }
+}
+
+/// Tenths above 1 W, hundredths for a trickle, and a plain 0W at rest.
 fn format_watts(watts: f64) -> String {
-    if watts >= 1.0 {
+    if watts <= 0.0 {
+        "0W".to_string()
+    } else if watts >= 1.0 {
         format!("{watts:.1}W")
     } else {
         format!("{watts:.2}W")
@@ -379,6 +543,111 @@ impl canvas::Program<Message, Theme> for HeaderIcon {
     }
 }
 
+/// 24 hourly bars: height is the charge level, bright when the level moved
+/// that hour and dim when it sat still, with a tick under each hour spent
+/// charging. Hours without data are left blank.
+struct HistoryBars {
+    bars: Vec<Option<HourBar>>,
+}
+
+impl canvas::Program<Message, Theme> for HistoryBars {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &cosmic::iced::Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let count = self.bars.len().max(1) as f32;
+        let gap = 3.0;
+        let width = ((bounds.width + gap) / count - gap).max(1.0);
+        let tick_height = 3.0;
+        let chart_height = bounds.height - tick_height - 5.0;
+
+        for (index, bar) in self.bars.iter().enumerate() {
+            let Some(bar) = bar else { continue };
+            let x = index as f32 * (width + gap);
+            let height = (chart_height * (bar.level / 100.0) as f32).max(2.0);
+            rounded(
+                &mut frame,
+                Point::new(x, chart_height - height),
+                Size::new(width, height),
+                1.0,
+                if bar.active { style::TEXT } else { style::DIM },
+            );
+            rounded(
+                &mut frame,
+                Point::new(x, bounds.height - tick_height),
+                Size::new(width, tick_height),
+                0.5,
+                if bar.charging {
+                    style::TEXT
+                } else {
+                    style::TRACK
+                },
+            );
+        }
+
+        vec![frame.into_geometry()]
+    }
+}
+
+/// A small gauge whose needle says the profile: left for power-saver, up for
+/// balanced, right for performance.
+struct ProfileIcon {
+    profile: &'static str,
+}
+
+impl canvas::Program<Message, Theme> for ProfileIcon {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &cosmic::iced::Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        use std::f32::consts::PI;
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let center = Point::new(bounds.width / 2.0, bounds.height - 2.0);
+        let radius = (bounds.width / 2.0 - 1.5).min(bounds.height - 3.5);
+        let stroke = canvas::Stroke::default()
+            .with_width(1.6)
+            .with_color(style::TEXT)
+            .with_line_cap(canvas::LineCap::Round);
+
+        let arc = canvas::Path::new(|b| {
+            b.arc(canvas::path::Arc {
+                center,
+                radius,
+                start_angle: cosmic::iced::Radians(PI),
+                end_angle: cosmic::iced::Radians(2.0 * PI),
+            });
+        });
+        frame.stroke(&arc, stroke);
+
+        let angle = match self.profile {
+            "power-saver" => 1.2 * PI,
+            "performance" => 1.8 * PI,
+            _ => 1.5 * PI,
+        };
+        let tip = Point::new(
+            center.x + radius * 0.8 * angle.cos(),
+            center.y + radius * 0.8 * angle.sin(),
+        );
+        let needle = canvas::Path::line(center, tip);
+        frame.stroke(&needle, stroke);
+
+        vec![frame.into_geometry()]
+    }
+}
+
 /// The panel entry: a horizontal battery that fills with the charge, with a
 /// bolt while charging. Colors come from the panel theme so it sits among the
 /// other panel icons; only a low battery turns it amber or red.
@@ -453,6 +722,24 @@ impl canvas::Program<Message, Theme> for PanelGlyph {
     }
 }
 
+fn power_task() -> Task<Action<Message>> {
+    Task::perform(power::read_state(), Message::Power).map(Action::App)
+}
+
+fn history_task(battery: Option<&BatteryData>) -> Task<Action<Message>> {
+    let Some(name) = battery
+        .and_then(|data| data.batteries.first())
+        .map(|b| b.name.clone())
+    else {
+        return Task::none();
+    };
+    Task::perform(
+        power::charge_history(name, HISTORY_SECONDS),
+        Message::History,
+    )
+    .map(Action::App)
+}
+
 fn poll_task() -> Task<Action<Message>> {
     Task::perform(battery::poll_batteries(), |result| match result {
         Ok(data) => Message::Update(data),
@@ -516,7 +803,14 @@ impl cosmic::Application for PowerMonitor {
                         .max_height(1080.0);
 
                     self.apply_poll_interval();
-                    Task::batch([get_popup(popup_settings), poll_task()])
+                    self.ticks = 0;
+                    self.error = None;
+                    Task::batch([
+                        get_popup(popup_settings),
+                        poll_task(),
+                        power_task(),
+                        history_task(self.battery.as_ref()),
+                    ])
                 };
             }
             Message::PopupClosed(popup_id) => {
@@ -540,12 +834,62 @@ impl cosmic::Application for PowerMonitor {
                         .join(", ")
                 );
                 self.battery = Some(data);
+
+                if self.popup.is_some() {
+                    self.ticks = self.ticks.wrapping_add(1);
+                    let mut tasks = Vec::new();
+                    if self.ticks.is_multiple_of(POWER_EVERY) && !self.busy {
+                        tasks.push(power_task());
+                    }
+                    if self.ticks.is_multiple_of(HISTORY_EVERY) {
+                        tasks.push(history_task(self.battery.as_ref()));
+                    }
+                    return Task::batch(tasks);
+                }
             }
             Message::NoBattery => {
                 if self.battery.is_some() {
                     log::warn!("No battery detected");
                 }
                 self.battery = None;
+            }
+            Message::Power(state) => {
+                if !self.busy {
+                    self.power = state;
+                }
+            }
+            Message::History(result) => match result {
+                Ok(samples) => self.history = samples,
+                Err(e) => log::warn!("{e}"),
+            },
+            Message::SetLimit(on) => {
+                let (start, end) = if on { LIMIT_ON } else { LIMIT_OFF };
+                self.busy = true;
+                self.error = None;
+                return Task::perform(power::set_thresholds(start, end), |result| {
+                    Message::Applied(result.map_err(|e| {
+                        log::warn!("{e}");
+                        fl!("error-limit")
+                    }))
+                })
+                .map(Action::App);
+            }
+            Message::SetProfile(profile) => {
+                self.busy = true;
+                self.error = None;
+                return Task::perform(power::set_profile(profile), |result| {
+                    Message::Applied(result.map_err(|e| {
+                        log::warn!("{e}");
+                        fl!("error-profile")
+                    }))
+                })
+                .map(Action::App);
+            }
+            Message::Applied(result) => {
+                self.busy = false;
+                self.error = result.err();
+                // Show what the daemon holds now, never what was asked for.
+                return power_task();
             }
         }
         Task::none()
@@ -557,8 +901,8 @@ impl cosmic::Application for PowerMonitor {
         });
         let glyph =
             canvas::Canvas::<PanelGlyph, Message, Theme>::new(PanelGlyph { level, charging })
-                .width(Length::Fixed(24.0))
-                .height(Length::Fixed(13.0));
+                .width(Length::Fixed(19.0))
+                .height(Length::Fixed(10.0));
 
         // AppletIcon draws no background at rest, just a hover highlight, and
         // sizing comes from the panel, like the desktop's own applets.
@@ -695,8 +1039,19 @@ mod tests {
     }
 
     #[test]
-    fn stats_hide_rate_and_time_when_idle() {
-        let (_, right) = stat_pairs(&reading("Not charging"));
-        assert!(right.is_empty());
+    fn stats_show_dash_and_zero_watts_when_held() {
+        let mut held = reading("Not charging");
+        held.energy_rate = 0.0;
+        held.time_to_full = 0;
+        let (_, right) = stat_pairs(&held);
+        assert_eq!(right[0].1, "—");
+        assert_eq!(right[1].1, "0W");
+    }
+
+    #[test]
+    fn stats_show_time_left_and_drain_when_discharging() {
+        let (_, right) = stat_pairs(&reading("Discharging"));
+        assert_eq!(right[0].1, "2h 10m");
+        assert_eq!(right[1].1, "58.2W");
     }
 }

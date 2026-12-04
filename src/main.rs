@@ -1,6 +1,8 @@
 mod app;
 mod battery;
+mod history;
 mod localize;
+mod power;
 mod style;
 
 use crate::app::PowerMonitor;
