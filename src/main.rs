@@ -1,7 +1,7 @@
 mod app;
 mod battery;
-mod config;
 mod localize;
+mod style;
 
 use crate::app::PowerMonitor;
 use localize::localize;

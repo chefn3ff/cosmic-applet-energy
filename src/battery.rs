@@ -15,20 +15,9 @@ pub struct BatteryInfo {
     pub energy_full: f64,
     /// Optional: not every driver exposes energy_full_design.
     pub energy_full_design: Option<f64>,
-    /// Optional: kernel reports cycles as an integer, absent on many devices.
-    pub cycle_count: Option<u64>,
-}
-
-impl BatteryInfo {
-    /// Capacity-based health for this specific battery. Kept per-device so a
-    /// multi-battery machine never attributes one battery's ratio to another.
-    pub fn health_percentage(&self) -> Option<f64> {
-        let design = self.energy_full_design?;
-        if design <= 0.0 || self.energy_full <= 0.0 {
-            return None;
-        }
-        Some(self.energy_full / design * 100.0)
-    }
+    /// Charge limit in percent from `charge_control_end_threshold`, when the
+    /// driver exposes one.
+    pub charge_end_threshold: Option<u8>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -41,7 +30,7 @@ pub struct BatteryData {
     pub energy: f64,
     pub energy_full: f64,
     pub energy_full_design: Option<f64>,
-    pub cycle_count: Option<u64>,
+    pub charge_end_threshold: Option<u8>,
     pub batteries: Vec<BatteryInfo>,
 }
 
@@ -75,7 +64,7 @@ fn read_battery_info(path: &Path) -> Result<BatteryInfo, String> {
     // Optional attributes. Never `?` these: a driver missing one of them must
     // still report its battery, just without the values that depend on it.
     let energy_full_design = read_energy_wh(path, "energy_full_design").ok();
-    let cycle_count = read_trimmed(path, "cycle_count")
+    let charge_end_threshold = read_trimmed(path, "charge_control_end_threshold")
         .ok()
         .and_then(|v| v.parse().ok());
 
@@ -97,7 +86,7 @@ fn read_battery_info(path: &Path) -> Result<BatteryInfo, String> {
         energy,
         energy_full,
         energy_full_design,
-        cycle_count,
+        charge_end_threshold,
     })
 }
 
@@ -137,7 +126,7 @@ fn poll_batteries_in(dir: &Path) -> Result<BatteryData, String> {
 
     // These are per-device properties, not totals, so the first battery that
     // reports one wins.
-    let cycle_count = infos.iter().find_map(|b| b.cycle_count);
+    let charge_end_threshold = infos.iter().find_map(|b| b.charge_end_threshold);
 
     Ok(BatteryData {
         energy_rate,
@@ -148,7 +137,7 @@ fn poll_batteries_in(dir: &Path) -> Result<BatteryData, String> {
         energy,
         energy_full,
         energy_full_design,
-        cycle_count,
+        charge_end_threshold,
         batteries: infos,
     })
 }
@@ -430,31 +419,6 @@ mod tests {
         assert!((aggregate_percentage(&infos) - 65.0).abs() < f64::EPSILON);
     }
 
-    #[test]
-    fn health_percentage_is_per_battery() {
-        let mut battery = energy_battery("BAT0", 40.0, 50.0);
-        battery.energy_full_design = Some(50.0);
-        assert!((battery.health_percentage().unwrap() - 100.0).abs() < 0.0001);
-
-        battery.energy_full_design = Some(62.5);
-        assert!((battery.health_percentage().unwrap() - 80.0).abs() < 0.0001);
-
-        battery.energy_full_design = None;
-        assert_eq!(battery.health_percentage(), None);
-    }
-
-    #[test]
-    fn health_percentage_rejects_zero_design_or_full_capacity() {
-        let mut battery = energy_battery("BAT0", 40.0, 50.0);
-
-        battery.energy_full_design = Some(0.0);
-        assert_eq!(battery.health_percentage(), None);
-
-        battery.energy_full_design = Some(50.0);
-        battery.energy_full = 0.0;
-        assert_eq!(battery.health_percentage(), None);
-    }
-
     fn temp_supply(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "cosmic-applet-power-test-{}-{name}",
@@ -499,6 +463,22 @@ mod tests {
             fs::write(path.join(attr), value).unwrap();
         }
         path
+    }
+
+    #[test]
+    fn charge_end_threshold_is_read_when_present() {
+        let dir = temp_supply("threshold");
+        fs::write(dir.join("capacity"), "50").unwrap();
+        fs::write(dir.join("charge_control_end_threshold"), "80\n").unwrap();
+        assert_eq!(
+            read_battery_info(&dir).unwrap().charge_end_threshold,
+            Some(80)
+        );
+
+        fs::remove_file(dir.join("charge_control_end_threshold")).unwrap();
+        assert_eq!(read_battery_info(&dir).unwrap().charge_end_threshold, None);
+
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
