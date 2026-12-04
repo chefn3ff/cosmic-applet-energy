@@ -12,7 +12,7 @@ use crate::fl;
 use crate::history::{self, HourBar, Sample};
 use crate::power::{self, PowerState};
 use crate::style;
-use crate::topup;
+use crate::topup::{self, Phase, Step};
 
 const ID: &str = "io.github.chefn3ff.cosmic-applet-power";
 
@@ -34,6 +34,10 @@ const POPUP_WIDTH: f32 = 360.0;
 /// made elsewhere shows up quickly, and the history every 240th (1 min).
 const POWER_EVERY: u32 = 8;
 const HISTORY_EVERY: u32 = 240;
+/// With the popup closed, readings arrive every 5 s. During a top-up the
+/// thresholds are still checked every 6th reading (30 s), so a restore that
+/// failed is retried even when nobody opens the popup.
+const TOP_UP_CHECK_EVERY: u32 = 6;
 
 /// "Charge to only 80%": system76-power stops at 80% and resumes below 70%.
 /// Off restores its full-charge profile (90/100).
@@ -71,9 +75,13 @@ pub struct PowerMonitor {
     error: Option<String>,
     /// Readings since the popup opened, to pace the D-Bus refreshes.
     ticks: u32,
-    /// A "Top up to 100% once" is running: the limit is lifted until the
-    /// battery is full, then put back.
-    top_up: bool,
+    /// Where a "Top up to 100% once" stands. Saved to disk, and the
+    /// thresholds are reconciled against it until the daemon agrees.
+    top_up: Phase,
+    /// The last change failed: the re-read that follows only shows the real
+    /// state, and the retry waits for the next paced check (2 s open, 30 s
+    /// closed) instead of looping straight back into the daemon.
+    hold_retry: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -93,6 +101,38 @@ pub enum Message {
 impl PowerMonitor {
     fn apply_poll_interval(&self) {
         POLL_MS.store(poll_interval_ms(self.popup.is_some()), Ordering::Relaxed);
+    }
+
+    /// Saves the phase first and only then adopts it, so the file on disk is
+    /// never behind what the applet acts on.
+    fn set_phase(&mut self, phase: Phase) -> Result<(), String> {
+        topup::save(phase).map_err(|e| {
+            log::warn!("top-up state file: {e}");
+            fl!("error-top-up")
+        })?;
+        self.top_up = phase;
+        Ok(())
+    }
+
+    /// Compares the daemon's thresholds with what the top-up phase wants and
+    /// sends a correction, or ends a confirmed restore.
+    fn reconcile(&mut self) -> Task<Action<Message>> {
+        if self.busy {
+            return Task::none();
+        }
+        match topup::reconcile(self.top_up, self.power.thresholds, LIMIT_ON) {
+            Step::Nothing => Task::none(),
+            Step::Write(thresholds) => {
+                self.busy = true;
+                thresholds_task(thresholds)
+            }
+            Step::Done => {
+                if let Err(e) = self.set_phase(Phase::Off) {
+                    self.error = Some(e);
+                }
+                Task::none()
+            }
+        }
     }
 
     fn popup_body(&self) -> Element<'_, Message> {
@@ -189,7 +229,7 @@ impl PowerMonitor {
         let (_, end) = self.power.thresholds?;
         // During a top-up the daemon holds 100, but the 80% limit is still
         // the setting: it comes back when the top-up finishes.
-        let limit_on = end < 100 || self.top_up;
+        let limit_on = end < 100 || self.top_up != Phase::Off;
 
         let mut rows = column![row![
             style::label(fl!("charge-limit"), 13, style::TEXT).width(Length::Fill),
@@ -208,8 +248,8 @@ impl PowerMonitor {
                         .font(style::mono_italic())
                         .width(Length::Fill),
                     toggle(
-                        self.top_up,
-                        (!self.busy).then_some(Message::SetTopUp(!self.top_up)),
+                        self.top_up == Phase::Active,
+                        (!self.busy).then_some(Message::SetTopUp(self.top_up != Phase::Active)),
                     ),
                 ]
                 .align_y(Alignment::Center),
@@ -277,8 +317,7 @@ fn toggle<'a>(on: bool, press: Option<Message>) -> Element<'a, Message> {
     .into()
 }
 
-fn limit_task(on: bool) -> Task<Action<Message>> {
-    let (start, end) = if on { LIMIT_ON } else { LIMIT_OFF };
+fn thresholds_task((start, end): (u8, u8)) -> Task<Action<Message>> {
     Task::perform(power::set_thresholds(start, end), |result| {
         Message::Applied(result.map_err(|e| {
             log::warn!("{e}");
@@ -286,12 +325,6 @@ fn limit_task(on: bool) -> Task<Action<Message>> {
         }))
     })
     .map(Action::App)
-}
-
-fn remember_top_up(on: bool) {
-    if let Err(e) = topup::set_pending(on) {
-        log::warn!("top-up state file: {e}");
-    }
 }
 
 /// A divider, an uppercase section title, then the section's content.
@@ -815,11 +848,13 @@ impl cosmic::Application for PowerMonitor {
         log::info!("Starting Power applet");
         let app = PowerMonitor {
             core,
-            top_up: topup::pending(),
+            top_up: topup::load(),
             ..Default::default()
         };
         app.apply_poll_interval();
-        (app, poll_task())
+        // Read the thresholds right away: a top-up or restore that was in
+        // flight when the applet last stopped picks up from here.
+        (app, Task::batch([poll_task(), power_task()]))
     }
 
     fn on_close_requested(&self, id: Id) -> Option<Message> {
@@ -881,28 +916,36 @@ impl cosmic::Application for PowerMonitor {
                         .join(", ")
                 );
                 let finished_top_up =
-                    self.top_up && !self.busy && topup::finished(&data.status, data.percentage);
+                    self.top_up == Phase::Active && topup::finished(&data.status, data.percentage);
                 self.battery = Some(data);
 
                 if finished_top_up {
                     log::info!("top-up finished, restoring the charge limit");
-                    self.top_up = false;
-                    remember_top_up(false);
-                    self.busy = true;
-                    return limit_task(true);
+                    // Moving to Restoring is saved before anything is sent;
+                    // the restore itself is retried until it reads back.
+                    if let Err(e) = self.set_phase(Phase::Restoring) {
+                        self.error = Some(e);
+                        self.top_up = Phase::Restoring;
+                    }
+                    return self.reconcile();
                 }
 
-                if self.popup.is_some() {
-                    self.ticks = self.ticks.wrapping_add(1);
-                    let mut tasks = Vec::new();
-                    if self.ticks.is_multiple_of(POWER_EVERY) && !self.busy {
-                        tasks.push(power_task());
-                    }
-                    if self.ticks.is_multiple_of(HISTORY_EVERY) {
-                        tasks.push(history_task(self.battery.as_ref()));
-                    }
-                    return Task::batch(tasks);
+                self.ticks = self.ticks.wrapping_add(1);
+                let mut tasks = Vec::new();
+                let check_every = if self.popup.is_some() {
+                    Some(POWER_EVERY)
+                } else if self.top_up != Phase::Off {
+                    Some(TOP_UP_CHECK_EVERY)
+                } else {
+                    None
+                };
+                if check_every.is_some_and(|every| self.ticks.is_multiple_of(every)) && !self.busy {
+                    tasks.push(power_task());
                 }
+                if self.popup.is_some() && self.ticks.is_multiple_of(HISTORY_EVERY) {
+                    tasks.push(history_task(self.battery.as_ref()));
+                }
+                return Task::batch(tasks);
             }
             Message::NoBattery => {
                 if self.battery.is_some() {
@@ -913,6 +956,10 @@ impl cosmic::Application for PowerMonitor {
             Message::Power(state) => {
                 if !self.busy {
                     self.power = state;
+                    if std::mem::take(&mut self.hold_retry) {
+                        return Task::none();
+                    }
+                    return self.reconcile();
                 }
             }
             Message::History(result) => match result {
@@ -920,22 +967,27 @@ impl cosmic::Application for PowerMonitor {
                 Err(e) => log::warn!("{e}"),
             },
             Message::SetLimit(on) => {
-                // Turning the limit off also ends any top-up in progress.
-                if !on && self.top_up {
-                    self.top_up = false;
-                    remember_top_up(false);
+                self.error = None;
+                // Either way the toggle now decides the thresholds, so any
+                // top-up in progress ends here.
+                if self.top_up != Phase::Off {
+                    if let Err(e) = self.set_phase(Phase::Off) {
+                        self.error = Some(e);
+                        return Task::none();
+                    }
                 }
                 self.busy = true;
-                self.error = None;
-                return limit_task(on);
+                return thresholds_task(if on { LIMIT_ON } else { LIMIT_OFF });
             }
             Message::SetTopUp(on) => {
-                self.top_up = on;
-                remember_top_up(on);
-                self.busy = true;
                 self.error = None;
-                // On: lift the limit to 100 for this charge. Off: put it back.
-                return limit_task(!on);
+                // On lifts the limit for this charge; off puts it back. The
+                // phase is saved first, and reconcile does the sending.
+                if let Err(e) = self.set_phase(if on { Phase::Active } else { Phase::Restoring }) {
+                    self.error = Some(e);
+                    return Task::none();
+                }
+                return self.reconcile();
             }
             Message::SetProfile(profile) => {
                 self.busy = true;
@@ -951,12 +1003,7 @@ impl cosmic::Application for PowerMonitor {
             Message::Applied(result) => {
                 self.busy = false;
                 self.error = result.err();
-                // A refused top-up never lifted the limit, so it can never
-                // finish: drop it rather than leave the toggle stuck on.
-                if self.error.is_some() && self.top_up {
-                    self.top_up = false;
-                    remember_top_up(false);
-                }
+                self.hold_retry = self.error.is_some();
                 // Show what the daemon holds now, never what was asked for.
                 return power_task();
             }
