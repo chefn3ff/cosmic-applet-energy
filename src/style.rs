@@ -36,6 +36,23 @@ pub fn level_color(level: f32, normal: Color) -> Color {
     }
 }
 
+/// The popup's own background: the desktop's dark base color, always opaque.
+/// A transparent COSMIC theme would otherwise let windows show through the
+/// text, which the mockup's solid panel never does.
+pub fn surface(theme: &cosmic::Theme) -> cosmic::widget::container::Style {
+    let cosmic = theme.cosmic();
+    let mut base: Color = cosmic.background(false).base.into();
+    base.a = 1.0;
+    cosmic::widget::container::Style {
+        background: Some(cosmic::iced::Background::Color(base)),
+        border: cosmic::iced::Border {
+            radius: cosmic.corner_radii.radius_m.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 pub fn mono() -> Font {
     cosmic::font::mono()
 }

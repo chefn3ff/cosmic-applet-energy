@@ -66,7 +66,8 @@ impl PowerMonitor {
                 .spacing(6),
             )
             .padding(20)
-            .width(Length::Fixed(POPUP_WIDTH))
+            .width(Length::Fill)
+            .class(cosmic::theme::Container::custom(style::surface))
             .into();
         };
 
@@ -105,6 +106,7 @@ impl PowerMonitor {
         )
         .padding([22, 20])
         .width(Length::Fill)
+        .class(cosmic::theme::Container::custom(style::surface))
         .into()
     }
 }
@@ -582,7 +584,7 @@ impl cosmic::Application for PowerMonitor {
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        Subscription::run_with(std::any::TypeId::of::<()>(), |_state| {
+        let poll = Subscription::run_with(std::any::TypeId::of::<()>(), |_state| {
             futures_util::stream::unfold((), |_| async move {
                 // Sleep first, then read: a reading taken before a long sleep
                 // would land late and roll back the fresh one the popup just
@@ -596,8 +598,27 @@ impl cosmic::Application for PowerMonitor {
                     }
                 }
             })
-        })
+        });
+
+        Subscription::batch([poll, popup_signal()])
     }
+}
+
+/// SIGUSR1 toggles the popup, so a script can open it without a pointer:
+/// `kill -USR1 <pid>`. The harness uses this to screenshot the popup.
+fn popup_signal() -> Subscription<Message> {
+    struct PopupSignal;
+    Subscription::run_with(std::any::TypeId::of::<PopupSignal>(), |_state| {
+        use tokio::signal::unix::{signal, SignalKind};
+        let listener = signal(SignalKind::user_defined1())
+            .inspect_err(|e| log::warn!("SIGUSR1 listener unavailable: {e}"))
+            .ok();
+        futures_util::stream::unfold(listener, |listener| async move {
+            let mut listener = listener?;
+            listener.recv().await?;
+            Some((Message::TogglePopup, Some(listener)))
+        })
+    })
 }
 
 #[cfg(test)]

@@ -23,7 +23,7 @@ features = ["tokio"]
 
 [dependencies.tokio]
 version = "1"
-features = ["rt", "time"]
+features = ["rt", "time", "signal"]
 
 [dependencies.futures-util]
 version = "0.3"

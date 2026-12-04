@@ -21,6 +21,8 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 - `style.rs`, holding the flat monochrome palette (shared with the Ledger
   applet) and the monospace type in one place.
 - `justfile` for building, testing and a per-user install under `~/.local`.
+- Sending the applet `SIGUSR1` toggles the popup, so scripts and screenshots
+  can open it without a pointer.
 
 ### Changed
 
@@ -46,6 +48,8 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
   just fetched.
 - The stat grid fits libcosmic's fixed 360 px popup width without wrapping.
 - The metainfo no longer uses the deprecated `developer_name` tag.
+- The popup background stays opaque under a transparent COSMIC theme, so
+  windows behind it no longer show through the text.
 
 ### Removed
 
