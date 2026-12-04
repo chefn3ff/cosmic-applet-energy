@@ -54,6 +54,9 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 - With the popup closed the applet polls every 5 s instead of every 250 ms.
 - The panel glyph is smaller, to match the size of the stock panel icons.
   Its charging bolt is drawn solid, so it stays legible at 10 px.
+- Closer to the mockup: the status line is larger and bright, the
+  charge-limit label is dim like the other labels, and Power-saver has a
+  leaf icon instead of a gauge.
 - README and metainfo show the new popup and panel glyph.
 - Time to full and the charging rate always show. While the battery holds at
   its limit they read "—" and "0W".

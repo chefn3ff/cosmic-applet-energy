@@ -180,7 +180,8 @@ impl PowerMonitor {
                 .height(Length::Fixed(30.0)),
             column![
                 style::label(fl!("title"), 18, style::TEXT).font(style::mono_bold()),
-                style::label(status_line(&data.status), 12, style::MUTED),
+                // Close to title size and bright, as in the mockup.
+                style::label(status_line(&data.status), 14, style::TEXT),
             ]
             .spacing(2),
             Space::new().width(Length::Fill),
@@ -270,7 +271,8 @@ impl PowerMonitor {
         let limit_on = end < 100 || self.top_up != Phase::Off;
 
         let mut rows = column![row![
-            style::label(fl!("charge-limit"), 13, style::TEXT).width(Length::Fill),
+            // Dim like the mockup's other labels; the toggle carries the state.
+            style::label(fl!("charge-limit"), 13, style::MUTED).width(Length::Fill),
             toggle(
                 limit_on,
                 (!self.busy).then_some(Message::SetLimit(!limit_on))
@@ -762,8 +764,8 @@ impl canvas::Program<Message, Theme> for HistoryBars {
     }
 }
 
-/// A small gauge whose needle says the profile: left for power-saver, up for
-/// balanced, right for performance.
+/// The profile's icon, as in the mockup: a leaf for power-saver, and a small
+/// gauge whose needle points up for balanced and right for performance.
 struct ProfileIcon {
     profile: &'static str,
 }
@@ -788,6 +790,24 @@ impl canvas::Program<Message, Theme> for ProfileIcon {
             .with_color(style::TEXT)
             .with_line_cap(canvas::LineCap::Round);
 
+        if self.profile == "power-saver" {
+            // A leaf tilted up and to the right: two curves meeting at the
+            // tip and the stem, with a vein down the middle.
+            let (w, h) = (bounds.width, bounds.height);
+            let stem = Point::new(w * 0.22, h * 0.92);
+            let tip = Point::new(w * 0.86, h * 0.08);
+            let leaf = canvas::Path::new(|b| {
+                b.move_to(stem);
+                b.quadratic_curve_to(Point::new(w * 0.10, h * 0.20), tip);
+                b.quadratic_curve_to(Point::new(w * 0.92, h * 0.80), stem);
+                b.close();
+            });
+            frame.stroke(&leaf, stroke);
+            let vein = canvas::Path::line(stem, Point::new(w * 0.62, h * 0.38));
+            frame.stroke(&vein, stroke);
+            return vec![frame.into_geometry()];
+        }
+
         let arc = canvas::Path::new(|b| {
             b.arc(canvas::path::Arc {
                 center,
@@ -798,10 +818,10 @@ impl canvas::Program<Message, Theme> for ProfileIcon {
         });
         frame.stroke(&arc, stroke);
 
-        let angle = match self.profile {
-            "power-saver" => 1.2 * PI,
-            "performance" => 1.8 * PI,
-            _ => 1.5 * PI,
+        let angle = if self.profile == "performance" {
+            1.8 * PI
+        } else {
+            1.5 * PI
         };
         let tip = Point::new(
             center.x + radius * 0.8 * angle.cos(),
