@@ -1,56 +1,25 @@
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.1.9-blue)
+# Power applet for the COSMIC desktop
 
-# Power Monitor for the COSMIC Desktop
-
-See your battery watts in the panel. Charge rate, discharge rate, time remaining at a glance.
-
-If this saves you guesswork, star the repo.
-
-## Screenshots
-
-| Charging | Discharging |
-|----------|-------------|
-| ![Charging](screenshots/charge.png) | ![Discharging](screenshots/discharge.png) |
-
-![Panel](screenshots/panel.png)
+A COSMIC panel applet for laptop power: charge level and watts in the panel, and a popup with battery details. Forked from [AceMythos/cosmic-power-monitor](https://github.com/AceMythos/cosmic-power-monitor), and being reworked toward an Omarchy-style popup with a charge limit and power-profile switching.
 
 ## What it does
 
 - Panel shows a theme-aware battery glyph and watts: `-12.7W(2h 10m)` discharging, `+26.5W(1h 36m)` charging, `✓ Full` when fully charged
-- Popup displays percentage, status, charge/discharge rate, a 30-minute power trend, capacity, per-battery bars, health, and time remaining
-- Polls `/sys/class/power_supply` 4 times per second
+- Popup shows percentage, status, charge or discharge rate, capacity, health, cycle count and time remaining
 
-## Install
-
-### Flatpak (recommended)
+## Build and install
 
 ```bash
-flatpak remote-add --if-not-exists --user cosmic https://apt.pop-os.org/cosmic/cosmic.flatpakrepo
-flatpak install --user cosmic io.github.AceMythos.cosmic-ext-applet-power-monitor
+# System deps (once)
+sudo apt install libxkbcommon-dev libfontconfig-dev libfreetype-dev libexpat1-dev cmake pkgconf just
+
+just            # release build
+just test       # unit tests
+just install    # per-user install under ~/.local, no sudo
+just uninstall
 ```
 
-### Build from source
-
-```bash
-# Install system deps
-sudo apt install libxkbcommon-dev libfontconfig-dev libfreetype-dev libexpat1-dev cmake pkgconf
-
-# Build
-. "$HOME/.cargo/env"
-cargo build --release
-
-# Install
-sudo install -Dm0755 target/release/cosmic-power-monitor /usr/bin/cosmic-power-monitor
-sudo install -Dm0644 resources/io.github.AceMythos.cosmic-ext-applet-power-monitor.desktop \
-    /usr/share/applications/
-sudo install -Dm0644 resources/io.github.AceMythos.cosmic-ext-applet-power-monitor.svg \
-    /usr/share/icons/hicolor/scalable/apps/
-sudo install -Dm0644 resources/io.github.AceMythos.cosmic-ext-applet-power-monitor.metainfo.xml \
-    /usr/share/metainfo/
-```
-
-Then add **Power Monitor** to your panel via COSMIC Settings -> Desktop -> Panel -> Add applet.
+Then add **Power** to your panel via COSMIC Settings -> Desktop -> Panel -> Add applet.
 
 ## How the reading works
 
@@ -60,8 +29,7 @@ The number is battery charge/discharge power, not total system draw. The label s
 
 ## Debugging / Logs
 
-The applet logs to stderr using the `log` crate. When running as a Flatpak under
-COSMIC, stderr lands in the user journal:
+The applet logs to stderr using the `log` crate. Under COSMIC, stderr lands in the user journal:
 
 ```bash
 # Live log stream (INFO and above)
@@ -69,7 +37,7 @@ journalctl --user -f | grep -i power
 ```
 
 When running from source, logs appear directly in the terminal. Default level is
-`info`; use `RUST_LOG=debug cargo build && ./target/release/cosmic-power-monitor`
+`info`; use `cargo build --release && RUST_LOG=debug ./target/release/cosmic-applet-power`
 for verbose detail (per-poll readings, battery selection) or `RUST_LOG=warn` for
 errors only.
 

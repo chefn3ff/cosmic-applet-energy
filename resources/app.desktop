@@ -1,0 +1,15 @@
+[Desktop Entry]
+Name=Power
+Comment=Battery, charge limit and power profile on your panel
+Type=Application
+Exec=cosmic-applet-power
+Terminal=false
+Categories=Utility;X-COSMIC;
+Keywords=COSMIC;Power;Battery;Watts;Profile;
+Icon=io.github.chefn3ff.cosmic-applet-power
+StartupNotify=true
+NoDisplay=true
+X-CosmicApplet=true
+X-CosmicShrinkable=true
+X-CosmicHoverPopup=End
+X-OverflowPriority=10

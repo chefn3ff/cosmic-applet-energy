@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.chefn3ff.cosmic-applet-power</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Power</name>
+  <summary>Battery, charge limit and power profile on your panel</summary>
+  <description>
+    <p>
+      A COSMIC panel applet for laptop power: charge level and watts in the
+      panel, and a popup with battery details. Forked from AceMythos's
+      cosmic-power-monitor.
+    </p>
+  </description>
+  <icon type="stock">io.github.chefn3ff.cosmic-applet-power</icon>
+  <url type="homepage">https://github.com/chefn3ff/cosmic-applet-power</url>
+  <url type="bugtracker">https://github.com/chefn3ff/cosmic-applet-power/issues</url>
+  <developer_name>chefn3ff</developer_name>
+  <developer id="io.github.chefn3ff">
+    <name>chefn3ff</name>
+  </developer>
+  <launchable type="desktop-id">io.github.chefn3ff.cosmic-applet-power.desktop</launchable>
+  <provides>
+    <id>com.system76.CosmicApplet</id>
+    <binary>cosmic-applet-power</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <categories>
+    <category>Utility</category>
+  </categories>
+</component>

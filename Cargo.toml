@@ -1,5 +1,5 @@
 [package]
-name = "cosmic-power-monitor"
+name = "cosmic-applet-power"
 version = "0.2.2"
 edition = "2021"
 

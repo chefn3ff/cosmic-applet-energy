@@ -17,8 +17,6 @@ pub struct BatteryInfo {
     pub energy_full_design: Option<f64>,
     /// Optional: kernel reports cycles as an integer, absent on many devices.
     pub cycle_count: Option<u64>,
-    /// Optional: degrees C, the kernel reports tenths of a degree.
-    pub temperature: Option<f64>,
 }
 
 impl BatteryInfo {
@@ -44,7 +42,6 @@ pub struct BatteryData {
     pub energy_full: f64,
     pub energy_full_design: Option<f64>,
     pub cycle_count: Option<u64>,
-    pub temperature: Option<f64>,
     pub batteries: Vec<BatteryInfo>,
 }
 
@@ -81,7 +78,6 @@ fn read_battery_info(path: &Path) -> Result<BatteryInfo, String> {
     let cycle_count = read_trimmed(path, "cycle_count")
         .ok()
         .and_then(|v| v.parse().ok());
-    let temperature = read_f64(path, "temp").ok().map(|t| t / 10.0);
 
     debug!(
         "poll: battery={} {:.1}% status={} rate={:.3}W energy={:.2}Wh full={:.2}Wh",
@@ -102,7 +98,6 @@ fn read_battery_info(path: &Path) -> Result<BatteryInfo, String> {
         energy_full,
         energy_full_design,
         cycle_count,
-        temperature,
     })
 }
 
@@ -136,14 +131,13 @@ fn poll_batteries_in(dir: &Path) -> Result<BatteryData, String> {
 
     // Design capacity only counts when every battery reports one, so a partial
     // set never yields a health figure built on half the inputs.
-    let energy_full_design = infos.iter().try_fold(0.0, |acc, b| {
-        b.energy_full_design.map(|d| acc + d)
-    });
+    let energy_full_design = infos
+        .iter()
+        .try_fold(0.0, |acc, b| b.energy_full_design.map(|d| acc + d));
 
     // These are per-device properties, not totals, so the first battery that
     // reports one wins.
     let cycle_count = infos.iter().find_map(|b| b.cycle_count);
-    let temperature = infos.iter().find_map(|b| b.temperature);
 
     Ok(BatteryData {
         energy_rate,
@@ -155,7 +149,6 @@ fn poll_batteries_in(dir: &Path) -> Result<BatteryData, String> {
         energy_full,
         energy_full_design,
         cycle_count,
-        temperature,
         batteries: infos,
     })
 }
@@ -274,9 +267,9 @@ fn aggregate_status(infos: &[BatteryInfo]) -> String {
 /// values. Drivers that only publish `capacity` have no Wh readings, so fall
 /// back to the mean capacity instead of rendering 0%.
 fn aggregate_percentage(infos: &[BatteryInfo]) -> f64 {
-    let all_have_energy = infos.iter().all(|b| {
-        b.energy_full > 0.0 && (b.energy > 0.0 || b.percentage <= 0.0)
-    });
+    let all_have_energy = infos
+        .iter()
+        .all(|b| b.energy_full > 0.0 && (b.energy > 0.0 || b.percentage <= 0.0));
 
     if all_have_energy {
         let energy: f64 = infos.iter().map(|b| b.energy).sum();
@@ -309,7 +302,10 @@ fn estimate_times(status: &str, energy: f64, energy_full: f64, energy_rate: f64)
 
     match status {
         "Discharging" => (((energy / energy_rate) * 3600.0) as i64, 0),
-        "Charging" => (0, (((energy_full - energy).max(0.0) / energy_rate) * 3600.0) as i64),
+        "Charging" => (
+            0,
+            (((energy_full - energy).max(0.0) / energy_rate) * 3600.0) as i64,
+        ),
         _ => (0, 0),
     }
 }
@@ -459,21 +455,9 @@ mod tests {
         assert_eq!(battery.health_percentage(), None);
     }
 
-    #[test]
-    fn temperature_keeps_one_decimal() {
-        let dir = temp_supply("temperature");
-        fs::write(dir.join("capacity"), "50").unwrap();
-        fs::write(dir.join("temp"), "305").unwrap();
-
-        let info = read_battery_info(&dir).unwrap();
-        assert_eq!(info.temperature, Some(30.5));
-
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
     fn temp_supply(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "cosmic-power-monitor-test-{}-{name}",
+            "cosmic-applet-power-test-{}-{name}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&dir);

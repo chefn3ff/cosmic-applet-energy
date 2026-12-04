@@ -943,6 +943,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "cosmic-applet-power"
+version = "0.2.2"
+dependencies = [
+ "env_logger",
+ "futures-util",
+ "i18n-embed",
+ "i18n-embed-fl",
+ "libcosmic",
+ "log",
+ "rust-embed",
+ "serde",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
 name = "cosmic-client-toolkit"
 version = "0.2.0"
 source = "git+https://github.com/pop-os/cosmic-protocols?rev=c0cff4d#c0cff4db14c37ed954983158e4055aa94c7741d9"
@@ -1011,22 +1027,6 @@ dependencies = [
  "tracing",
  "wayland-protocols-wlr",
  "xdg-shell-wrapper-config",
-]
-
-[[package]]
-name = "cosmic-power-monitor"
-version = "0.2.2"
-dependencies = [
- "env_logger",
- "futures-util",
- "i18n-embed",
- "i18n-embed-fl",
- "libcosmic",
- "log",
- "rust-embed",
- "serde",
- "tokio",
- "zbus",
 ]
 
 [[package]]

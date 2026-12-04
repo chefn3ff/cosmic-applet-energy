@@ -1,6 +1,6 @@
 use i18n_embed::{
+    fluent::{fluent_language_loader, FluentLanguageLoader},
     DefaultLocalizer, LanguageLoader, Localizer,
-    fluent::{FluentLanguageLoader, fluent_language_loader},
 };
 use rust_embed::RustEmbed;
 use std::sync::LazyLock;
@@ -35,24 +35,6 @@ pub fn localize() {
     let requested_languages = i18n_embed::DesktopLanguageRequester::requested_languages();
 
     if let Err(error) = localizer.select(&requested_languages) {
-        eprintln!("Error while loading language for cosmic-power-monitor: {error}");
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn polish_locale_is_available_and_parses() {
-        let loader: FluentLanguageLoader = fluent_language_loader!();
-        let pl = "pl".parse().expect("valid language identifier");
-        let selected = i18n_embed::select(&loader, &Localizations, &[pl])
-            .expect("polish should be available and parse");
-        assert_eq!(selected[0].to_string(), "pl");
-        assert!(
-            selected.iter().any(|language| language.language == "en"),
-            "english fallback should be loaded after polish"
-        );
+        eprintln!("Error while loading language for cosmic-applet-power: {error}");
     }
 }

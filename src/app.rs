@@ -4,14 +4,13 @@ use cosmic::iced::core::animation::{Animation, Easing};
 use cosmic::iced::mouse;
 use cosmic::iced::platform_specific::shell::commands::popup::{destroy_popup, get_popup};
 use cosmic::iced::window::Id;
+use cosmic::iced::Color;
 use cosmic::iced::{Length, Limits, Subscription};
 use cosmic::widget::{
     button, canvas, column, container, divider, row, segmented_button, segmented_control, text,
     toggler,
 };
 use cosmic::{Action, Element, Task, Theme};
-use cosmic::iced::Color;
-use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -19,7 +18,7 @@ use crate::battery;
 use crate::config::{PanelDisplay, PowerMonitorConfig};
 use crate::fl;
 
-const ID: &str = "io.github.AceMythos.cosmic-ext-applet-power-monitor";
+const ID: &str = "io.github.chefn3ff.cosmic-applet-power";
 
 /// Poll cadence, read fresh by the subscription on every tick so a mode change
 /// takes effect without tearing down and rebuilding the subscription.
@@ -32,117 +31,6 @@ const EMPTY_LABEL: &str = "—";
 /// Watts move fast enough to need a tight loop; charge level does not.
 const FAST_POLL_MS: u64 = 250;
 const SLOW_POLL_MS: u64 = 5_000;
-
-/// How much battery-power history the popup trend covers.
-const HISTORY_WINDOW: Duration = Duration::from_secs(30 * 60);
-/// A chart needs more than two samples right after launch; hold the message
-/// until there is at least half a minute of real data.
-const TREND_MIN_SPAN: Duration = Duration::from_secs(30);
-const TREND_BUCKETS: usize = 48;
-
-/// A bounded ring of battery-power samples. The popup renders this, never a
-/// fabricated waveform: empty buckets stay empty and the card shows a
-/// collecting message until there is real data.
-#[derive(Default)]
-struct PowerHistory {
-    samples: VecDeque<(Instant, f32)>,
-}
-
-impl PowerHistory {
-    fn push(&mut self, at: Instant, watts: f64) {
-        let cutoff = at.checked_sub(HISTORY_WINDOW).unwrap_or(at);
-
-        let value = if watts.is_finite() {
-            watts.abs() as f32
-        } else {
-            0.0
-        };
-        self.samples.push_back((at, value));
-
-        while self
-            .samples
-            .front()
-            .is_some_and(|(sample_at, _)| *sample_at < cutoff)
-        {
-            self.samples.pop_front();
-        }
-    }
-
-    fn clear(&mut self) {
-        self.samples.clear();
-    }
-
-    fn span(&self, now: Instant) -> Duration {
-        let Some((first, _)) = self.samples.front() else {
-            return Duration::ZERO;
-        };
-        now.saturating_duration_since(*first).min(HISTORY_WINDOW)
-    }
-
-    /// Average and peak from the raw samples, not from the downsampled chart
-    /// buckets: a short spike must not disappear behind a bucket average.
-    fn stats(&self, now: Instant) -> Option<(f32, f32)> {
-        let (first, _) = self.samples.front()?;
-        let cutoff = now.checked_sub(HISTORY_WINDOW).unwrap_or(now);
-        let start = (*first).max(cutoff);
-
-        let mut sum = 0.0_f32;
-        let mut count = 0_u32;
-        let mut peak = 0.0_f32;
-        for (at, value) in &self.samples {
-            if *at < start || *at > now {
-                continue;
-            }
-            sum += *value;
-            count += 1;
-            peak = peak.max(*value);
-        }
-
-        (count > 0).then(|| (sum / count as f32, peak))
-    }
-
-    fn points(&self, now: Instant, buckets: usize) -> Vec<Option<f32>> {
-        let Some((first, _)) = self.samples.front() else {
-            return Vec::new();
-        };
-        if buckets == 0 || self.samples.len() < 2 {
-            return Vec::new();
-        }
-
-        let cutoff = now.checked_sub(HISTORY_WINDOW).unwrap_or(now);
-        let start = (*first).max(cutoff);
-        let span = now.saturating_duration_since(start);
-        if span < TREND_MIN_SPAN {
-            return Vec::new();
-        }
-
-        let bucket_span = span.as_secs_f32() / buckets as f32;
-        if bucket_span <= 0.0 {
-            return Vec::new();
-        }
-
-        let mut sums = vec![0.0_f32; buckets];
-        let mut counts = vec![0_u32; buckets];
-        for (at, value) in &self.samples {
-            if *at < start || *at > now {
-                continue;
-            }
-            let offset = (*at).saturating_duration_since(start).as_secs_f32();
-            let index = ((offset / bucket_span).floor() as usize).min(buckets - 1);
-            sums[index] += *value;
-            counts[index] += 1;
-        }
-
-        if !counts.iter().any(|count| *count > 0) {
-            return Vec::new();
-        }
-
-        sums.into_iter()
-            .zip(counts)
-            .map(|(sum, count)| (count > 0).then(|| sum / count as f32))
-            .collect()
-    }
-}
 
 pub struct PowerMonitor {
     core: Core,
@@ -157,13 +45,11 @@ pub struct PowerMonitor {
     energy_full: f64,
     energy_full_design: Option<f64>,
     cycle_count: Option<u64>,
-    temperature: Option<f64>,
     no_battery: bool,
     config: PowerMonitorConfig,
     config_handler: Option<Config>,
     display_modes: segmented_button::SingleSelectModel,
     batteries: Vec<battery::BatteryInfo>,
-    history: PowerHistory,
 }
 
 impl Default for PowerMonitor {
@@ -183,13 +69,11 @@ impl Default for PowerMonitor {
             energy_full: 0.0,
             energy_full_design: None,
             cycle_count: None,
-            temperature: None,
             no_battery: false,
             config: PowerMonitorConfig::default(),
             config_handler: None,
             display_modes: segmented_button::SingleSelectModel::default(),
             batteries: Vec::new(),
-            history: PowerHistory::default(),
         }
     }
 }
@@ -355,76 +239,6 @@ impl PowerMonitor {
         .into()
     }
 
-    fn trend_card(
-        &self,
-        points: &[Option<f32>],
-        span: Duration,
-        now: Instant,
-    ) -> Element<'_, Message> {
-        let values: Vec<f32> = points.iter().flatten().copied().collect();
-        let stats = self.history.stats(now);
-        let window_label = if span >= HISTORY_WINDOW || span.is_zero() {
-            fl!("trend-window")
-        } else {
-            Self::format_time(span.as_secs() as i64)
-        };
-        let summary = stats
-            .map(|(avg, peak)| {
-                format!(
-                    "{} {avg:.1} W  {} {peak:.1} W",
-                    fl!("trend-average"),
-                    fl!("trend-peak")
-                )
-            })
-            .unwrap_or_default();
-
-        let mut card = column![
-            row![
-                text::body(fl!("trend-title")).font(cosmic::font::semibold()),
-                container(text::caption(window_label))
-                    .width(Length::Fill)
-                    .align_x(cosmic::iced::core::Alignment::End),
-            ]
-            .align_y(cosmic::iced::core::Alignment::Center),
-        ]
-        .spacing(6);
-
-        if values.len() >= 2 {
-            card = card.push(
-                canvas::Canvas::<TrendChart, Message, Theme>::new(TrendChart {
-                    points: points.to_vec(),
-                    charging: self.status == "Charging",
-                })
-                .width(Length::Fill)
-                .height(Length::Fixed(56.0)),
-            );
-            card = card.push(
-                row![
-                    text::caption(format!(
-                        "{} {}",
-                        fl!("trend-now"),
-                        Self::format_watts_labeled(self.watts.abs())
-                    )),
-                    container(text::caption(summary))
-                        .width(Length::Fill)
-                        .align_x(cosmic::iced::core::Alignment::End),
-                ]
-                .align_y(cosmic::iced::core::Alignment::Center),
-            );
-        } else {
-            card = card.push(
-                container(text::caption(fl!("trend-collecting")))
-                    .width(Length::Fill)
-                    .padding([18, 0]),
-            );
-        }
-
-        container(card)
-            .padding(12)
-            .class(cosmic::theme::Container::Card)
-            .into()
-    }
-
     fn popup_body(&self) -> Vec<Element<'_, Message>> {
         let mut content: Vec<Element<Message>> = Vec::new();
 
@@ -506,52 +320,7 @@ impl PowerMonitor {
             .into(),
         );
 
-        let now = Instant::now();
-        let points = self.history.points(now, TREND_BUCKETS);
-        let span = self.history.span(now);
-        body.push(self.trend_card(&points, span, now));
-
         let mut sections: Vec<Element<Message>> = Vec::new();
-
-        if self.batteries.len() > 1 {
-            let mut battery_rows: Vec<Element<Message>> = Vec::new();
-            for b in &self.batteries {
-                let status = if b.energy_rate > 0.0 {
-                    let sign = if b.status == "Charging" { "+" } else { "-" };
-                    format!(
-                        "{} \u{b7} {}{}",
-                        localize_status(&b.status),
-                        sign,
-                        Self::format_watts_labeled(b.energy_rate)
-                    )
-                } else {
-                    localize_status(&b.status)
-                };
-                battery_rows.push(
-                    container(
-                        column![
-                            row![
-                                text::body(&b.name).font(cosmic::font::semibold()),
-                                container(text::caption(format!("{:.0}%", b.percentage)))
-                                    .width(Length::Fill)
-                                    .align_x(cosmic::iced::core::Alignment::End),
-                            ]
-                            .align_y(cosmic::iced::core::Alignment::Center),
-                            canvas::Canvas::<MiniBar, Message, Theme>::new(MiniBar {
-                                percentage: (b.percentage / 100.0) as f32,
-                            })
-                            .width(Length::Fill)
-                            .height(Length::Fixed(5.0)),
-                            text::caption(status),
-                        ]
-                        .spacing(5),
-                    )
-                    .padding([8, 12])
-                    .into(),
-                );
-            }
-            Self::push_section(&mut sections, fl!("batteries"), battery_rows);
-        }
 
         let mut battery_rows: Vec<Element<Message>> = vec![
             Self::detail_row(fl!("energy-remaining"), format!("{:.1} Wh", self.energy)),
@@ -605,22 +374,13 @@ impl PowerMonitor {
         } else if self.batteries.len() > 2 {
             for b in &self.batteries {
                 if let Some(health) = b.health_percentage() {
-                    health_rows.push(Self::detail_row(
-                        b.name.as_str(),
-                        format!("{:.0}%", health),
-                    ));
+                    health_rows.push(Self::detail_row(b.name.as_str(), format!("{:.0}%", health)));
                 }
             }
         } else if let Some(health) = self.health_percentage() {
             health_rows.push(Self::detail_row(
                 fl!("battery-health"),
                 format!("{:.0}%", health),
-            ));
-        }
-        if let Some(temp) = self.temperature {
-            health_rows.push(Self::detail_row(
-                fl!("temperature"),
-                Self::format_temperature(temp),
             ));
         }
         if let Some(cycles) = self.cycle_count {
@@ -692,12 +452,9 @@ impl PowerMonitor {
 
     /// Point the segmented control at whatever the config currently says.
     fn sync_display_modes(&mut self) {
-        let active = self
-            .display_modes
-            .iter()
-            .find(|entity| {
-                self.display_modes.data::<PanelDisplay>(*entity) == Some(&self.config.panel_display)
-            });
+        let active = self.display_modes.iter().find(|entity| {
+            self.display_modes.data::<PanelDisplay>(*entity) == Some(&self.config.panel_display)
+        });
         if let Some(entity) = active {
             self.display_modes.activate(entity);
         }
@@ -716,10 +473,6 @@ impl PowerMonitor {
         } else {
             format!("{}{}", seconds, fl!("seconds"))
         }
-    }
-
-    fn format_temperature(temp: f64) -> String {
-        format!("{temp:.1}{}", fl!("degrees"))
     }
 }
 
@@ -875,7 +628,9 @@ impl canvas::Program<Message, cosmic::Theme> for BatteryIcon {
         }
         frame.stroke(
             &body_path,
-            canvas::Stroke::default().with_width(2.0).with_color(outline),
+            canvas::Stroke::default()
+                .with_width(2.0)
+                .with_color(outline),
         );
 
         // Terminal, in the shell colour so it reads as part of the outline.
@@ -908,137 +663,6 @@ impl canvas::Program<Message, cosmic::Theme> for BatteryIcon {
                     .with_line_join(canvas::LineJoin::Round),
             );
         }
-
-        vec![frame.into_geometry()]
-    }
-}
-
-struct MiniBar {
-    percentage: f32,
-}
-
-impl canvas::Program<Message, cosmic::Theme> for MiniBar {
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &(),
-        renderer: &cosmic::iced::Renderer,
-        theme: &Theme,
-        bounds: cosmic::iced::Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Vec<canvas::Geometry> {
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let width = bounds.width;
-        let height = bounds.height;
-        let radius = height / 2.0;
-        let percentage = self.percentage.clamp(0.0, 1.0);
-
-        let track = canvas::Path::new(|b| {
-            b.rounded_rectangle(
-                cosmic::iced::Point::new(0.0, 0.0),
-                cosmic::iced::Size::new(width, height),
-                cosmic::iced::border::Radius::from(radius),
-            )
-        });
-        frame.fill(&track, battery_track_color(theme));
-
-        let fill_width = width * percentage;
-        if fill_width > 0.0 {
-            let fill = canvas::Path::new(|b| {
-                b.rounded_rectangle(
-                    cosmic::iced::Point::new(0.0, 0.0),
-                    cosmic::iced::Size::new(fill_width, height),
-                    cosmic::iced::border::Radius::from(radius.min(fill_width / 2.0)),
-                )
-            });
-            frame.fill(&fill, battery_fill_color(theme, percentage));
-        }
-
-        vec![frame.into_geometry()]
-    }
-}
-
-struct TrendChart {
-    points: Vec<Option<f32>>,
-    charging: bool,
-}
-
-impl canvas::Program<Message, cosmic::Theme> for TrendChart {
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &(),
-        renderer: &cosmic::iced::Renderer,
-        theme: &Theme,
-        bounds: cosmic::iced::Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Vec<canvas::Geometry> {
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let available: Vec<(usize, f32)> = self
-            .points
-            .iter()
-            .enumerate()
-            .filter_map(|(index, value)| value.map(|value| (index, value)))
-            .collect();
-        if available.len() < 2 {
-            return vec![frame.into_geometry()];
-        }
-
-        let width = bounds.width;
-        let height = bounds.height;
-        let pad = 2.0;
-        let mut min = f32::INFINITY;
-        let mut max = f32::NEG_INFINITY;
-        for (_, value) in &available {
-            min = min.min(*value);
-            max = max.max(*value);
-        }
-        let min = (min - 1.0).max(0.0);
-        let max = max + 1.0;
-        let span = (max - min).max(1.0);
-
-        let last_index = (self.points.len() - 1) as f32;
-        let x_at = |index: usize| pad + (index as f32 / last_index) * (width - pad * 2.0);
-        let y_at = |value: f32| height - pad - ((value - min) / span) * (height - pad * 2.0);
-
-        let accent: Color = if self.charging {
-            theme.cosmic().success_color().into()
-        } else {
-            theme.cosmic().accent_color().into()
-        };
-        let area_color = Color::from_rgba(accent.r, accent.g, accent.b, 0.18);
-
-        let area = canvas::Path::new(|b| {
-            b.move_to(cosmic::iced::Point::new(
-                x_at(available[0].0),
-                height - pad,
-            ));
-            for (index, value) in &available {
-                b.line_to(cosmic::iced::Point::new(x_at(*index), y_at(*value)));
-            }
-            b.line_to(cosmic::iced::Point::new(
-                x_at(available[available.len() - 1].0),
-                height - pad,
-            ));
-            b.close();
-        });
-        frame.fill(&area, area_color);
-
-        let line = canvas::Path::new(|b| {
-            b.move_to(cosmic::iced::Point::new(
-                x_at(available[0].0),
-                y_at(available[0].1),
-            ));
-            for (index, value) in available.iter().skip(1) {
-                b.line_to(cosmic::iced::Point::new(x_at(*index), y_at(*value)));
-            }
-        });
-        frame.stroke(
-            &line,
-            canvas::Stroke::default().with_width(2.0).with_color(accent),
-        );
 
         vec![frame.into_geometry()]
     }
@@ -1092,7 +716,9 @@ impl canvas::Program<Message, cosmic::Theme> for PanelBatteryIcon {
         }
         frame.stroke(
             &body_path,
-            canvas::Stroke::default().with_width(1.0).with_color(outline),
+            canvas::Stroke::default()
+                .with_width(1.0)
+                .with_color(outline),
         );
 
         let nub = canvas::Path::new(|b| {
@@ -1227,9 +853,7 @@ impl cosmic::Application for PowerMonitor {
                 self.energy_full = data.energy_full;
                 self.energy_full_design = data.energy_full_design;
                 self.cycle_count = data.cycle_count;
-                self.temperature = data.temperature;
                 self.no_battery = false;
-                self.history.push(now, data.energy_rate);
                 self.batteries = data.batteries;
             }
             Message::NoBattery => {
@@ -1242,8 +866,6 @@ impl cosmic::Application for PowerMonitor {
                 self.status = String::new();
                 self.energy_full_design = None;
                 self.cycle_count = None;
-                self.temperature = None;
-                self.history.clear();
                 self.batteries = Vec::new();
             }
             Message::DisplayModeSelected(entity) => {
@@ -1332,26 +954,19 @@ impl cosmic::Application for PowerMonitor {
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        let battery = Subscription::run_with(
-            std::any::TypeId::of::<()>(),
-            |_state| {
-                futures_util::stream::unfold(
-                    (),
-                    |_| async move {
-                        let message = match battery::poll_batteries().await {
-                            Ok(data) => Some((Message::Update(data), ())),
-                            Err(e) => {
-                                log::debug!("poll_battery failed: {e}");
-                                Some((Message::NoBattery, ()))
-                            }
-                        };
-                        tokio::time::sleep(Duration::from_millis(POLL_MS.load(Ordering::Relaxed)))
-                            .await;
-                        message
-                    },
-                )
-            },
-        );
+        let battery = Subscription::run_with(std::any::TypeId::of::<()>(), |_state| {
+            futures_util::stream::unfold((), |_| async move {
+                let message = match battery::poll_batteries().await {
+                    Ok(data) => Some((Message::Update(data), ())),
+                    Err(e) => {
+                        log::debug!("poll_battery failed: {e}");
+                        Some((Message::NoBattery, ()))
+                    }
+                };
+                tokio::time::sleep(Duration::from_millis(POLL_MS.load(Ordering::Relaxed))).await;
+                message
+            })
+        });
 
         // Picks up edits made to the config file directly, and keeps multiple
         // instances of the applet in agreement.
@@ -1371,8 +986,6 @@ impl cosmic::Application for PowerMonitor {
 
 #[cfg(test)]
 mod tests {
-    use super::{PowerHistory, PowerMonitor, HISTORY_WINDOW};
-    use std::time::{Duration, Instant};
 
     /// Builds the health inputs directly so the ratio can be checked against
     /// the values real hardware reports.
@@ -1410,70 +1023,5 @@ mod tests {
     #[test]
     fn health_is_none_on_zero_full_capacity() {
         assert_eq!(health_for(0.0, Some(49.815)), None);
-    }
-
-    #[test]
-    fn temperature_keeps_tenths() {
-        let formatted = PowerMonitor::format_temperature(30.5);
-        assert!(formatted.starts_with("30.5"), "got {formatted}");
-        assert!(formatted.ends_with("°C"), "got {formatted}");
-    }
-
-    #[test]
-    fn history_discards_samples_older_than_window() {
-        let now = Instant::now();
-        let mut history = PowerHistory::default();
-        history.push(now - HISTORY_WINDOW - Duration::from_secs(1), 5.0);
-        history.push(now, 7.0);
-
-        assert_eq!(history.span(now), Duration::ZERO);
-        assert!(history.points(now, 4).is_empty());
-    }
-
-    #[test]
-    fn history_waits_for_minimum_span() {
-        let now = Instant::now();
-        let mut history = PowerHistory::default();
-        history.push(now - Duration::from_secs(10), 5.0);
-        history.push(now, 7.0);
-
-        assert!(history.points(now, 4).is_empty());
-    }
-
-    #[test]
-    fn history_resamples_real_samples_and_keeps_empty_buckets_empty() {
-        let now = Instant::now();
-        let mut history = PowerHistory::default();
-        history.push(now - Duration::from_secs(120), 10.0);
-        history.push(now - Duration::from_secs(60), 20.0);
-        history.push(now, 30.0);
-
-        let points = history.points(now, 4);
-        assert_eq!(points.len(), 4);
-        assert_eq!(points.iter().flatten().count(), 3);
-        assert!(points.iter().any(Option::is_none));
-        assert_eq!(points[0], Some(10.0));
-        assert_eq!(points[2], Some(20.0));
-        assert_eq!(points[3], Some(30.0));
-        assert_eq!(history.span(now), Duration::from_secs(120));
-    }
-
-    #[test]
-    fn history_stats_use_raw_samples_for_peak() {
-        let now = Instant::now();
-        let mut history = PowerHistory::default();
-        history.push(now - Duration::from_secs(300), 10.0);
-        history.push(now - Duration::from_secs(290), 40.0);
-        history.push(now - Duration::from_secs(200), 20.0);
-        history.push(now - Duration::from_secs(100), 5.0);
-
-        let points = history.points(now, 4);
-        assert_eq!(points[0], Some(25.0));
-        assert_eq!(points[1], Some(20.0));
-        assert_eq!(points[2], Some(5.0));
-
-        let (avg, peak) = history.stats(now).unwrap();
-        assert!((avg - 18.75).abs() < 0.0001, "got {avg}");
-        assert_eq!(peak, 40.0);
     }
 }
