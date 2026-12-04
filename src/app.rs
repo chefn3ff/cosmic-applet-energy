@@ -11,6 +11,7 @@ use crate::battery::{self, BatteryData};
 use crate::fl;
 use crate::history::{self, HourBar, Sample};
 use crate::power::{self, PowerState};
+use crate::screen::{self, ScreenLog};
 use crate::style;
 use crate::topup::{self, Phase, Step};
 
@@ -38,6 +39,9 @@ const HISTORY_EVERY: u32 = 240;
 /// thresholds are still checked every 6th reading (30 s), so a restore that
 /// failed is retried even when nobody opens the popup.
 const TOP_UP_CHECK_EVERY: u32 = 6;
+/// Screen-on time is sampled at most this often, whatever the poll rate.
+const SCREEN_SAMPLE_SECONDS: u64 = 5;
+const DRM: &str = "/sys/class/drm";
 
 /// "Charge to only 80%": system76-power stops at 80% and resumes below 70%.
 /// Off restores its full-charge profile (90/100).
@@ -82,6 +86,9 @@ pub struct PowerMonitor {
     /// state, and the retry waits for the next paced check (2 s open, 30 s
     /// closed) instead of looping straight back into the daemon.
     hold_retry: bool,
+    /// The applet's own record of when any display was on.
+    screen: ScreenLog,
+    last_screen_sample: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -101,6 +108,20 @@ pub enum Message {
 impl PowerMonitor {
     fn apply_poll_interval(&self) {
         POLL_MS.store(poll_interval_ms(self.popup.is_some()), Ordering::Relaxed);
+    }
+
+    fn sample_screen(&mut self) {
+        let now = u64::from(unix_now());
+        if now.saturating_sub(self.last_screen_sample) < SCREEN_SAMPLE_SECONDS {
+            return;
+        }
+        self.last_screen_sample = now;
+        let on = screen::any_screen_on(std::path::Path::new(DRM));
+        if self.screen.sample(now, on) {
+            if let Err(e) = self.screen.save() {
+                log::warn!("screen-on state file: {e}");
+            }
+        }
     }
 
     /// Saves the phase first and only then adopts it, so the file on disk is
@@ -212,13 +233,28 @@ impl PowerMonitor {
             return None;
         }
         let used = history::used_percent(&self.history, now);
+
+        // Stacked rather than side by side: "Screen on (24h)  11h 51m" does
+        // not fit half of the 360 px popup.
+        let mut rows = Vec::new();
+        let now = u64::from(now);
+        let covered = self.screen.covered(now);
+        if covered > 0 {
+            rows.push(stat_row(
+                screen_label(covered),
+                format_time(i64::try_from(self.screen.on_seconds(now)).unwrap_or(i64::MAX))
+                    .if_empty("0m"),
+            ));
+        }
+        rows.push(stat_row(fl!("used-24h"), format!("{used:.0}%")));
+
         Some(section(
             fl!("history-title"),
             column![
                 canvas::Canvas::<HistoryBars, Message, Theme>::new(HistoryBars { bars })
                     .width(Length::Fill)
                     .height(Length::Fixed(70.0)),
-                stat_grid(vec![(fl!("used-24h"), format!("{used:.0}%"))], Vec::new()),
+                column(rows).spacing(10),
             ]
             .spacing(14)
             .into(),
@@ -417,6 +453,44 @@ fn stat_grid<'a>(left: Vec<Stat>, right: Vec<Stat>) -> Element<'a, Message> {
     row![stat_column(left), stat_column(right)]
         .spacing(20)
         .into()
+}
+
+fn stat_row<'a>(name: String, value: String) -> Element<'a, Message> {
+    row![
+        style::label(name, 13, style::MUTED).width(Length::Fill),
+        style::label(value, 13, style::TEXT),
+    ]
+    .into()
+}
+
+/// "Screen on (24h)" once a full day has been watched; until then the label
+/// says how much was, so a short count never passes for a day's.
+fn screen_label(covered: u64) -> String {
+    const DAY: u64 = 24 * 3600;
+    if covered + 60 >= DAY {
+        fl!("screen-on-24h")
+    } else {
+        let span = if covered >= 3600 {
+            format!("{}{}", covered / 3600, fl!("hours"))
+        } else {
+            format!("{}{}", (covered / 60).max(1), fl!("minutes"))
+        };
+        format!("{} ({span})", fl!("screen-on"))
+    }
+}
+
+trait IfEmpty {
+    fn if_empty(self, fallback: &str) -> String;
+}
+
+impl IfEmpty for String {
+    fn if_empty(self, fallback: &str) -> String {
+        if self.is_empty() {
+            fallback.to_string()
+        } else {
+            self
+        }
+    }
 }
 
 /// Capacity-based health: the kernel's `full` over `full_design`. A missing or
@@ -849,6 +923,7 @@ impl cosmic::Application for PowerMonitor {
         let app = PowerMonitor {
             core,
             top_up: topup::load(),
+            screen: ScreenLog::load(),
             ..Default::default()
         };
         app.apply_poll_interval();
@@ -902,6 +977,7 @@ impl cosmic::Application for PowerMonitor {
                 }
             }
             Message::Update(data) => {
+                self.sample_screen();
                 log::debug!(
                     "battery update: {:.1}% {} {:.3}W {:.2}/{:.2}Wh from [{}]",
                     data.percentage,
@@ -1115,6 +1191,14 @@ mod tests {
         assert_eq!(glyph_fill_width(20.0, 0.5), 10.0);
         assert_eq!(glyph_fill_width(20.0, 1.4), 20.0);
         assert_eq!(glyph_fill_width(20.0, -0.1), 0.0);
+    }
+
+    #[test]
+    fn screen_label_says_how_much_was_watched() {
+        assert_eq!(screen_label(24 * 3600), "Screen on (24h)");
+        assert_eq!(screen_label(6 * 3600 + 120), "Screen on (6h)");
+        assert_eq!(screen_label(45 * 60), "Screen on (45m)");
+        assert_eq!(screen_label(10), "Screen on (1m)");
     }
 
     #[test]

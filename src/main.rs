@@ -3,6 +3,7 @@ mod battery;
 mod history;
 mod localize;
 mod power;
+mod screen;
 mod style;
 mod topup;
 

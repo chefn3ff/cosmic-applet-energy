@@ -25,3 +25,5 @@ error-limit = Couldn't change the charge limit
 error-profile = Couldn't change the power profile
 top-up-once = Top up to 100% once
 error-top-up = Couldn't save the top-up state
+screen-on = Screen on
+screen-on-24h = Screen on (24h)

@@ -26,6 +26,10 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
   charging, and the percent used over the last 24 hours.
 - BATTERY SAVER: a "Charge to only 80%" toggle that sets system76-power's
   charge thresholds (70/80 on, 90/100 off).
+- "Screen on (24h)" under the history graph: the applet records when any
+  connected display is on (DRM `dpms`) and adds up the last 24 hours, kept
+  in a plain-text file under `~/.local/state`. Until it has watched a full
+  day the label names the span it covers, such as "Screen on (6h)".
 - "Top up to 100% once" lifts the charge limit for one full charge (99/100,
   so charging starts from any level), then puts the 80% limit back. The
   top-up is a saved phase that the applet keeps matching against the
