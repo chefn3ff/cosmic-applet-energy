@@ -1,13 +1,1 @@
 /target
-graphify-out/
-PR_summary.md
-COMPLETE_REPORT.md 
-COSMIC_UTILS_WEBSITE_REPORT.md 
-ROADMAP.md 
-cosmic-project-collection/
-.foglamp/
-packages-microsoft-prod.deb*
-wget-log
-.playwright-mcp/ 
-AGENTS.md
-COSMIC_FLATPAK_UPDATE_GUIDE.md
