@@ -1,11 +1,20 @@
 # Power applet for the COSMIC desktop
 
-A COSMIC panel applet for laptop power: charge level and watts in the panel, and a popup with battery details. Forked from [AceMythos/cosmic-power-monitor](https://github.com/AceMythos/cosmic-power-monitor), and being reworked toward an Omarchy-style popup with a charge limit and power-profile switching.
+A COSMIC panel applet for laptop power in an Omarchy-style popup: battery state, a day of history, a charge limit and the power profile, in one place. Forked from [AceMythos/cosmic-power-monitor](https://github.com/AceMythos/cosmic-power-monitor).
+
+| Popup | Panel |
+|-------|-------|
+| ![Popup](screenshots/popup.png) | ![Panel](screenshots/panel.png) |
 
 ## What it does
 
-- Panel shows a theme-aware battery glyph and watts: `-12.7W(2h 10m)` discharging, `+26.5W(1h 36m)` charging, `✓ Full` when fully charged
-- Popup shows percentage, status, charge or discharge rate, capacity, health, cycle count and time remaining
+- **Panel:** a horizontal battery glyph that fills with the charge, with a bolt while charging.
+- **Battery:** percentage, status, a charge bar with a tick at the charge limit, battery size, health, time to full or time left, and the charging or draining rate.
+- **Battery history:** 24 hourly bars of the charge level from UPower, plus screen-on time and battery used over the last 24 hours.
+- **Battery saver:** "Charge to only 80%" (system76-power charge thresholds) and "Top up to 100% once", which lifts the limit for one full charge and then puts it back.
+- **Power profile:** Power-saver, Balanced and Performance through `net.hadess.PowerProfiles`.
+
+Needs Pop!_OS with COSMIC and system76-power for the charge limit and profiles. The battery readings work on any laptop.
 
 ## Build and install
 

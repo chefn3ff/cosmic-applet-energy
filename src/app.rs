@@ -547,6 +547,16 @@ fn limit_tick_x(width: f32, limit: Option<u8>) -> Option<f32> {
     }
 }
 
+/// The panel bolt sits in the middle of the glyph: a cut-out (`base`) once
+/// the fill reaches past the middle, otherwise drawn in the icon color.
+fn panel_bolt_color(level: f32, on: Color, base: Color) -> Color {
+    if level >= 0.55 {
+        base
+    } else {
+        on
+    }
+}
+
 /// Width of the fill inside a glyph body of `inner_width` at `level` (0 to 1).
 fn glyph_fill_width(inner_width: f32, level: f32) -> f32 {
     inner_width * level.clamp(0.0, 1.0)
@@ -867,11 +877,18 @@ impl canvas::Program<Message, Theme> for PanelGlyph {
         }
 
         if self.charging {
-            // Edged in the panel color, so the bolt reads over the fill and
-            // over the empty part alike.
+            // At 10 px an outlined bolt smears into an X, so it is drawn solid:
+            // cut out of the fill (panel color) once the fill covers the
+            // middle, and in the icon color while the middle is still empty.
             let scale = (height - 2.0) / 16.0;
             let x = (body_width - 10.0 * scale) / 2.0;
-            bolt(&mut frame, Point::new(x, 1.0), scale, on, Some(base));
+            bolt(
+                &mut frame,
+                Point::new(x, 1.0),
+                scale,
+                panel_bolt_color(self.level, on, base),
+                None,
+            );
         }
 
         vec![frame.into_geometry()]
@@ -1187,6 +1204,63 @@ mod tests {
         assert_eq!(limit_tick_x(200.0, Some(80)), Some(160.0));
         assert_eq!(limit_tick_x(200.0, Some(100)), None);
         assert_eq!(limit_tick_x(200.0, None), None);
+    }
+
+    #[test]
+    fn panel_glyph_bolt_is_cut_out_of_a_full_fill() {
+        let (on, base) = (Color::WHITE, Color::BLACK);
+        assert_eq!(panel_bolt_color(0.94, on, base), base);
+        assert_eq!(panel_bolt_color(0.20, on, base), on);
+    }
+
+    fn applet_with(power: PowerState) -> PowerMonitor {
+        PowerMonitor {
+            power,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn profile_refused_keeps_the_real_profile_and_shows_an_error() {
+        use cosmic::Application;
+        let state = PowerState {
+            thresholds: Some(LIMIT_ON),
+            profiles: vec![
+                "power-saver".into(),
+                "balanced".into(),
+                "performance".into(),
+            ],
+            active_profile: Some("balanced".into()),
+        };
+        let mut app = applet_with(state.clone());
+
+        let _ = app.update(Message::SetProfile("performance".into()));
+        assert!(app.busy, "controls lock while the change is in flight");
+        // Nothing is shown as switched before the daemon answers.
+        assert_eq!(app.power.active_profile.as_deref(), Some("balanced"));
+
+        let _ = app.update(Message::Applied(Err("refused".into())));
+        assert!(!app.busy);
+        assert_eq!(app.error.as_deref(), Some("refused"));
+        assert_eq!(app.power, state, "the popup keeps showing the real state");
+    }
+
+    #[test]
+    fn threshold_refused_keeps_the_toggle_on_the_real_state() {
+        use cosmic::Application;
+        let state = PowerState {
+            thresholds: Some(LIMIT_ON),
+            ..Default::default()
+        };
+        let mut app = applet_with(state.clone());
+
+        let _ = app.update(Message::SetLimit(false));
+        let _ = app.update(Message::Applied(Err("refused".into())));
+        assert_eq!(app.error.as_deref(), Some("refused"));
+        // The toggle reads the daemon's thresholds, which never changed.
+        assert_eq!(app.power.thresholds, Some(LIMIT_ON));
+        // The re-read after a failure only shows state; the retry waits.
+        assert!(app.hold_retry);
     }
 
     #[test]

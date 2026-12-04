@@ -53,6 +53,8 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
   charge and shows a bolt while charging.
 - With the popup closed the applet polls every 5 s instead of every 250 ms.
 - The panel glyph is smaller, to match the size of the stock panel icons.
+  Its charging bolt is drawn solid, so it stays legible at 10 px.
+- README and metainfo show the new popup and panel glyph.
 - Time to full and the charging rate always show. While the battery holds at
   its limit they read "—" and "0W".
 - Resources follow the `resources/app.*` layout.
