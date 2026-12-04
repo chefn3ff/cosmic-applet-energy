@@ -3,6 +3,12 @@ name = "cosmic-applet-power"
 version = "0.2.2"
 edition = "2021"
 
+# COSMIC already ships a `cosmic-applet-power` binary (its session applet), so
+# ours takes the cosmic-ext prefix to stay out of its way on PATH.
+[[bin]]
+name = "cosmic-ext-applet-power"
+path = "src/main.rs"
+
 [dependencies]
 
 [dependencies.libcosmic]

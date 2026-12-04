@@ -63,7 +63,9 @@ fn read_battery_info(path: &Path) -> Result<BatteryInfo, String> {
 
     // Optional attributes. Never `?` these: a driver missing one of them must
     // still report its battery, just without the values that depend on it.
-    let energy_full_design = read_energy_wh(path, "energy_full_design").ok();
+    let energy_full_design = read_energy_wh(path, "energy_full_design")
+        .or_else(|_| read_charge_as_energy_wh(path, "charge_full_design"))
+        .ok();
     let charge_end_threshold = read_trimmed(path, "charge_control_end_threshold")
         .ok()
         .and_then(|v| v.parse().ok());
@@ -116,17 +118,16 @@ fn poll_batteries_in(dir: &Path) -> Result<BatteryData, String> {
 
     let status = aggregate_status(&infos);
 
-    let (time_to_empty, time_to_full) = estimate_times(&status, energy, energy_full, energy_rate);
+    let charge_end_threshold = shared_threshold(&infos);
+    let charge_target =
+        energy_full * f64::from(charge_end_threshold.unwrap_or(100).min(100)) / 100.0;
+    let (time_to_empty, time_to_full) = estimate_times(&status, energy, charge_target, energy_rate);
 
     // Design capacity only counts when every battery reports one, so a partial
     // set never yields a health figure built on half the inputs.
     let energy_full_design = infos
         .iter()
         .try_fold(0.0, |acc, b| b.energy_full_design.map(|d| acc + d));
-
-    // These are per-device properties, not totals, so the first battery that
-    // reports one wins.
-    let charge_end_threshold = infos.iter().find_map(|b| b.charge_end_threshold);
 
     Ok(BatteryData {
         energy_rate,
@@ -244,6 +245,14 @@ fn aggregate_status(infos: &[BatteryInfo]) -> String {
         return "Full".to_string();
     }
 
+    // An active battery says more than an idle one: one pack charging while
+    // another holds at its limit is charging.
+    for active in ["Charging", "Discharging"] {
+        if statuses.contains(&active) {
+            return active.to_string();
+        }
+    }
+
     statuses
         .iter()
         .copied()
@@ -284,7 +293,19 @@ fn aggregate_percentage(infos: &[BatteryInfo]) -> f64 {
     }
 }
 
-fn estimate_times(status: &str, energy: f64, energy_full: f64, energy_rate: f64) -> (i64, i64) {
+/// The charge limit, only when every battery reports the same one: a single
+/// tick or target on the combined level would be wrong for mixed limits.
+fn shared_threshold(infos: &[BatteryInfo]) -> Option<u8> {
+    let first = infos.first()?.charge_end_threshold?;
+    infos
+        .iter()
+        .all(|b| b.charge_end_threshold == Some(first))
+        .then_some(first)
+}
+
+/// `charge_target` is where charging stops: full capacity, or the charge
+/// limit's share of it.
+fn estimate_times(status: &str, energy: f64, charge_target: f64, energy_rate: f64) -> (i64, i64) {
     if energy_rate <= 0.0 {
         return (0, 0);
     }
@@ -293,7 +314,7 @@ fn estimate_times(status: &str, energy: f64, energy_full: f64, energy_rate: f64)
         "Discharging" => (((energy / energy_rate) * 3600.0) as i64, 0),
         "Charging" => (
             0,
-            (((energy_full - energy).max(0.0) / energy_rate) * 3600.0) as i64,
+            (((charge_target - energy).max(0.0) / energy_rate) * 3600.0) as i64,
         ),
         _ => (0, 0),
     }
@@ -368,9 +389,48 @@ mod tests {
     }
 
     #[test]
-    fn aggregate_status_keeps_first_non_full_status() {
+    fn aggregate_status_prefers_an_active_battery() {
+        let infos = [battery("BAT0", "Not charging"), battery("BAT1", "Charging")];
+        assert_eq!(aggregate_status(&infos), "Charging");
         let infos = [battery("BAT0", "Discharging"), battery("BAT1", "Charging")];
+        assert_eq!(aggregate_status(&infos), "Charging");
+        let infos = [
+            battery("BAT0", "Not charging"),
+            battery("BAT1", "Discharging"),
+        ];
         assert_eq!(aggregate_status(&infos), "Discharging");
+    }
+
+    #[test]
+    fn time_to_full_stops_at_the_charge_limit() {
+        // 100 Wh pack at 60 Wh charging at 20 W with an 80% limit: one hour.
+        assert_eq!(estimate_times("Charging", 60.0, 80.0, 20.0), (0, 3600));
+        // Already at the limit: nothing left to charge.
+        assert_eq!(estimate_times("Charging", 80.0, 80.0, 20.0), (0, 0));
+    }
+
+    #[test]
+    fn threshold_is_shared_only_when_batteries_agree() {
+        let mut a = battery("BAT0", "Charging");
+        let mut b = battery("BAT1", "Charging");
+        a.charge_end_threshold = Some(80);
+        b.charge_end_threshold = Some(80);
+        assert_eq!(shared_threshold(&[a.clone(), b.clone()]), Some(80));
+        b.charge_end_threshold = Some(100);
+        assert_eq!(shared_threshold(&[a, b]), None);
+    }
+
+    #[test]
+    fn design_capacity_falls_back_to_charge_values() {
+        let dir = temp_supply("charge-design");
+        fs::write(dir.join("charge_now"), "2000000").unwrap();
+        fs::write(dir.join("charge_full"), "4101000").unwrap();
+        fs::write(dir.join("charge_full_design"), "4650000").unwrap();
+        fs::write(dir.join("voltage_now"), "16000000").unwrap();
+        let info = read_battery_info(&dir).unwrap();
+        let health = info.energy_full / info.energy_full_design.unwrap() * 100.0;
+        assert!((health - 88.19).abs() < 0.01, "got {health}");
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     fn capacity_battery(name: &str, percentage: f64) -> BatteryInfo {

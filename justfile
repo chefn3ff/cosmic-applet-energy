@@ -1,4 +1,4 @@
-name := 'cosmic-applet-power'
+name := 'cosmic-ext-applet-power'
 appid := 'io.github.chefn3ff.cosmic-applet-power'
 
 # Per-user install by default: no sudo, and ~/.local/bin is on the COSMIC

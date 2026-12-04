@@ -1,0 +1,56 @@
+# Changelog
+
+All notable changes to this fork are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/).
+
+This project is a fork of
+[AceMythos/cosmic-power-monitor](https://github.com/AceMythos/cosmic-power-monitor),
+starting from its v0.2.2. Earlier history is in the upstream repository.
+
+## [Unreleased]
+
+### Added
+
+- Popup header in the Omarchy style: an upright battery icon, the "Battery"
+  title, an uppercase status line and the charge percentage in large type.
+- Charge bar with a tick at the battery's charge limit, read from
+  `charge_control_end_threshold`.
+- Two-column stat grid: battery size, battery health, time to full or time
+  left, and the charging or draining rate.
+- `style.rs`, holding the flat monochrome palette (shared with the Ledger
+  applet) and the monospace type in one place.
+- `justfile` for building, testing and a per-user install under `~/.local`.
+
+### Changed
+
+- Renamed to `cosmic-applet-power`, with app ID
+  `io.github.chefn3ff.cosmic-applet-power`. The binary is
+  `cosmic-ext-applet-power`, because COSMIC already ships a
+  `cosmic-applet-power` binary for its session applet.
+- The panel entry is now only a horizontal battery glyph that fills with the
+  charge and shows a bolt while charging.
+- With the popup closed the applet polls every 5 s instead of every 250 ms.
+- Resources follow the `resources/app.*` layout.
+
+### Fixed
+
+- Battery health now shows on drivers that report charge (µAh) instead of
+  energy, such as `charge_full_design`.
+- Time to full counts only up to the charge limit, so an 80% limit no longer
+  doubles the estimate.
+- With several batteries, a charging or draining battery now sets the status
+  over one that is idle at its limit.
+- The charge-limit tick is drawn only when every battery has the same limit.
+- Opening the popup no longer briefly shows a reading older than the one it
+  just fetched.
+- The stat grid fits libcosmic's fixed 360 px popup width without wrapping.
+- The metainfo no longer uses the deprecated `developer_name` tag.
+
+### Removed
+
+- Panel display modes (percent, watts, both), the panel icon toggle and the
+  applet's config file.
+- The 30-minute power trend, per-battery bars, temperature and cycle count.
+- Flatpak manifest and sources script, the old 1.x screenshots, and the
+  Polish and Portuguese translations.

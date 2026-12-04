@@ -15,14 +15,13 @@
   <icon type="stock">io.github.chefn3ff.cosmic-applet-power</icon>
   <url type="homepage">https://github.com/chefn3ff/cosmic-applet-power</url>
   <url type="bugtracker">https://github.com/chefn3ff/cosmic-applet-power/issues</url>
-  <developer_name>chefn3ff</developer_name>
   <developer id="io.github.chefn3ff">
     <name>chefn3ff</name>
   </developer>
   <launchable type="desktop-id">io.github.chefn3ff.cosmic-applet-power.desktop</launchable>
   <provides>
     <id>com.system76.CosmicApplet</id>
-    <binary>cosmic-applet-power</binary>
+    <binary>cosmic-ext-applet-power</binary>
   </provides>
   <content_rating type="oars-1.1" />
   <categories>

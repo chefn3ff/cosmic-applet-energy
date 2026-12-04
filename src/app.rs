@@ -23,7 +23,8 @@ const SLOW_POLL_MS: u64 = 5_000;
 /// popup changes the cadence without rebuilding the subscription.
 static POLL_MS: AtomicU64 = AtomicU64::new(SLOW_POLL_MS);
 
-const POPUP_WIDTH: f32 = 380.0;
+/// libcosmic's `popup_container` pins applet popups at 360 px wide.
+const POPUP_WIDTH: f32 = 360.0;
 
 fn poll_interval_ms(popup_open: bool) -> u64 {
     if popup_open {
@@ -102,8 +103,8 @@ impl PowerMonitor {
                 .spacing(18)
                 .width(Length::Fill),
         )
-        .padding([22, 22])
-        .width(Length::Fixed(POPUP_WIDTH))
+        .padding([22, 20])
+        .width(Length::Fill)
         .into()
     }
 }
@@ -166,8 +167,8 @@ fn stat_grid<'a>(left: Vec<Stat>, right: Vec<Stat>) -> Element<'a, Message> {
                 .into_iter()
                 .map(|(name, value)| {
                     row![
-                        style::label(name, 14, style::MUTED).width(Length::Fill),
-                        style::label(value, 14, style::TEXT),
+                        style::label(name, 13, style::MUTED).width(Length::Fill),
+                        style::label(value, 13, style::TEXT),
                     ]
                     .into()
                 })
@@ -179,7 +180,7 @@ fn stat_grid<'a>(left: Vec<Stat>, right: Vec<Stat>) -> Element<'a, Message> {
     }
 
     row![stat_column(left), stat_column(right)]
-        .spacing(28)
+        .spacing(20)
         .into()
 }
 
@@ -583,15 +584,17 @@ impl cosmic::Application for PowerMonitor {
     fn subscription(&self) -> Subscription<Message> {
         Subscription::run_with(std::any::TypeId::of::<()>(), |_state| {
             futures_util::stream::unfold((), |_| async move {
-                let message = match battery::poll_batteries().await {
+                // Sleep first, then read: a reading taken before a long sleep
+                // would land late and roll back the fresh one the popup just
+                // fetched on open. The first reading comes from `init`.
+                tokio::time::sleep(Duration::from_millis(POLL_MS.load(Ordering::Relaxed))).await;
+                match battery::poll_batteries().await {
                     Ok(data) => Some((Message::Update(data), ())),
                     Err(e) => {
                         log::debug!("poll_battery failed: {e}");
                         Some((Message::NoBattery, ()))
                     }
-                };
-                tokio::time::sleep(Duration::from_millis(POLL_MS.load(Ordering::Relaxed))).await;
-                message
+                }
             })
         })
     }
