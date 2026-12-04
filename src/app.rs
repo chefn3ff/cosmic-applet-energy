@@ -234,19 +234,21 @@ impl PowerMonitor {
         }
         let used = history::used_percent(&self.history, now);
 
-        // Stacked rather than side by side: "Screen on (24h)  11h 51m" does
-        // not fit half of the 360 px popup.
-        let mut rows = Vec::new();
+        // Side by side as in the mockup: screen time on the left, usage on
+        // the right, in the same columns as the stat grid above.
         let now = u64::from(now);
         let covered = self.screen.covered(now);
-        if covered > 0 {
-            rows.push(stat_row(
+        let screen = (covered > 0).then(|| {
+            (
                 screen_label(covered),
                 format_time(i64::try_from(self.screen.on_seconds(now)).unwrap_or(i64::MAX))
                     .if_empty("0m"),
-            ));
-        }
-        rows.push(stat_row(fl!("used-24h"), format!("{used:.0}%")));
+            )
+        });
+        let stats = stat_grid(
+            screen.into_iter().collect(),
+            vec![(fl!("used-24h"), format!("{used:.0}%"))],
+        );
 
         Some(section(
             fl!("history-title"),
@@ -254,7 +256,7 @@ impl PowerMonitor {
                 canvas::Canvas::<HistoryBars, Message, Theme>::new(HistoryBars { bars })
                     .width(Length::Fill)
                     .height(Length::Fixed(70.0)),
-                column(rows).spacing(10),
+                stats,
             ]
             .spacing(14)
             .into(),
@@ -431,36 +433,37 @@ fn stat_pairs(data: &BatteryData) -> (Vec<Stat>, Vec<Stat>) {
     (left, right)
 }
 
+/// Text size and column split shared by every stat grid, so the rows above
+/// and below the history graph line up. Sized so the widest pair,
+/// "Screen on (24h)  23h 59m" (22 mono characters, about 158 px at 12 px),
+/// fits the left column of libcosmic's fixed 360 px popup: 320 px inside the
+/// padding, less a 16 px gap, split 11:9 gives 167 px and 137 px.
+const STAT_SIZE: u16 = 12;
+const STAT_LEFT: u16 = 11;
+const STAT_RIGHT: u16 = 9;
+
 fn stat_grid<'a>(left: Vec<Stat>, right: Vec<Stat>) -> Element<'a, Message> {
-    fn stat_column<'a>(pairs: Vec<Stat>) -> Element<'a, Message> {
+    fn stat_column<'a>(pairs: Vec<Stat>, portion: u16) -> Element<'a, Message> {
         column::with_children(
             pairs
                 .into_iter()
                 .map(|(name, value)| {
                     row![
-                        style::label(name, 13, style::MUTED).width(Length::Fill),
-                        style::label(value, 13, style::TEXT),
+                        style::label(name, STAT_SIZE, style::MUTED).width(Length::Fill),
+                        style::label(value, STAT_SIZE, style::TEXT),
                     ]
                     .into()
                 })
                 .collect::<Vec<_>>(),
         )
         .spacing(10)
-        .width(Length::FillPortion(1))
+        .width(Length::FillPortion(portion))
         .into()
     }
 
-    row![stat_column(left), stat_column(right)]
-        .spacing(20)
+    row![stat_column(left, STAT_LEFT), stat_column(right, STAT_RIGHT)]
+        .spacing(16)
         .into()
-}
-
-fn stat_row<'a>(name: String, value: String) -> Element<'a, Message> {
-    row![
-        style::label(name, 13, style::MUTED).width(Length::Fill),
-        style::label(value, 13, style::TEXT),
-    ]
-    .into()
 }
 
 /// "Screen on (24h)" once a full day has been watched; until then the label
