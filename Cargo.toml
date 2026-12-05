@@ -1,26 +1,24 @@
 [package]
-name = "cosmic-applet-power"
+name = "cosmic-applet-energy"
 version = "0.3.0"
 edition = "2021"
 description = "COSMIC panel applet for battery, charge limit and power profile"
 license = "MIT"
-repository = "https://github.com/chefn3ff/cosmic-applet-power"
+repository = "https://github.com/chefn3ff/cosmic-applet-energy"
 
-# Packages are named after the binary: Pop!_OS already ships a
-# `cosmic-applet-power` file in its cosmic-applets package.
 [package.metadata.deb]
-name = "cosmic-applet-power-ext"
+name = "cosmic-applet-energy"
 maintainer = "chefn3ff <chefn3ff@users.noreply.github.com>"
 depends = "$auto, libxkbcommon0, libwayland-client0, libfontconfig1"
 section = "utils"
 priority = "optional"
 assets = [
-    ["target/release/cosmic-applet-power-ext", "usr/bin/", "755"],
-    ["resources/app.desktop", "usr/share/applications/io.github.chefn3ff.cosmic-applet-power.desktop", "644"],
-    ["resources/app.metainfo.xml", "usr/share/metainfo/io.github.chefn3ff.cosmic-applet-power.metainfo.xml", "644"],
-    ["resources/icons/hicolor/scalable/apps/icon.svg", "usr/share/icons/hicolor/scalable/apps/io.github.chefn3ff.cosmic-applet-power.svg", "644"],
-    ["resources/icons/hicolor/symbolic/apps/icon-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/io.github.chefn3ff.cosmic-applet-power-symbolic.svg", "644"],
-    ["README.md", "usr/share/doc/cosmic-applet-power-ext/README.md", "644"],
+    ["target/release/cosmic-applet-energy", "usr/bin/", "755"],
+    ["resources/app.desktop", "usr/share/applications/io.github.chefn3ff.cosmic-applet-energy.desktop", "644"],
+    ["resources/app.metainfo.xml", "usr/share/metainfo/io.github.chefn3ff.cosmic-applet-energy.metainfo.xml", "644"],
+    ["resources/icons/hicolor/scalable/apps/icon.svg", "usr/share/icons/hicolor/scalable/apps/io.github.chefn3ff.cosmic-applet-energy.svg", "644"],
+    ["resources/icons/hicolor/symbolic/apps/icon-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/io.github.chefn3ff.cosmic-applet-energy-symbolic.svg", "644"],
+    ["README.md", "usr/share/doc/cosmic-applet-energy/README.md", "644"],
 ]
 extended-description = """
 An Omarchy-style COSMIC panel applet: a battery glyph in the panel, and a \
@@ -29,22 +27,20 @@ one-time top-up, and power profiles.
 """
 
 [package.metadata.generate-rpm]
-name = "cosmic-applet-power-ext"
+name = "cosmic-applet-energy"
 summary = "COSMIC panel applet for battery, charge limit and power profile"
 license = "MIT"
 assets = [
-    { source = "target/release/cosmic-applet-power-ext", dest = "/usr/bin/cosmic-applet-power-ext", mode = "755" },
-    { source = "resources/app.desktop", dest = "/usr/share/applications/io.github.chefn3ff.cosmic-applet-power.desktop", mode = "644" },
-    { source = "resources/app.metainfo.xml", dest = "/usr/share/metainfo/io.github.chefn3ff.cosmic-applet-power.metainfo.xml", mode = "644" },
-    { source = "resources/icons/hicolor/scalable/apps/icon.svg", dest = "/usr/share/icons/hicolor/scalable/apps/io.github.chefn3ff.cosmic-applet-power.svg", mode = "644" },
-    { source = "resources/icons/hicolor/symbolic/apps/icon-symbolic.svg", dest = "/usr/share/icons/hicolor/symbolic/apps/io.github.chefn3ff.cosmic-applet-power-symbolic.svg", mode = "644" },
-    { source = "README.md", dest = "/usr/share/doc/cosmic-applet-power-ext/README.md", mode = "644", doc = true },
+    { source = "target/release/cosmic-applet-energy", dest = "/usr/bin/cosmic-applet-energy", mode = "755" },
+    { source = "resources/app.desktop", dest = "/usr/share/applications/io.github.chefn3ff.cosmic-applet-energy.desktop", mode = "644" },
+    { source = "resources/app.metainfo.xml", dest = "/usr/share/metainfo/io.github.chefn3ff.cosmic-applet-energy.metainfo.xml", mode = "644" },
+    { source = "resources/icons/hicolor/scalable/apps/icon.svg", dest = "/usr/share/icons/hicolor/scalable/apps/io.github.chefn3ff.cosmic-applet-energy.svg", mode = "644" },
+    { source = "resources/icons/hicolor/symbolic/apps/icon-symbolic.svg", dest = "/usr/share/icons/hicolor/symbolic/apps/io.github.chefn3ff.cosmic-applet-energy-symbolic.svg", mode = "644" },
+    { source = "README.md", dest = "/usr/share/doc/cosmic-applet-energy/README.md", mode = "644", doc = true },
 ]
 
-# COSMIC already ships a `cosmic-applet-power` binary (its session applet), so
-# ours takes an -ext suffix to stay out of its way on PATH.
 [[bin]]
-name = "cosmic-applet-power-ext"
+name = "cosmic-applet-energy"
 path = "src/main.rs"
 
 [dependencies]

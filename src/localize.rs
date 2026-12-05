@@ -35,6 +35,6 @@ pub fn localize() {
     let requested_languages = i18n_embed::DesktopLanguageRequester::requested_languages();
 
     if let Err(error) = localizer.select(&requested_languages) {
-        eprintln!("Error while loading language for cosmic-applet-power: {error}");
+        eprintln!("Error while loading language for cosmic-applet-energy: {error}");
     }
 }

@@ -943,7 +943,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "cosmic-applet-power"
+name = "cosmic-applet-energy"
 version = "0.3.0"
 dependencies = [
  "env_logger",

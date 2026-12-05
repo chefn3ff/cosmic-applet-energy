@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.chefn3ff.cosmic-applet-power</id>
+  <id>io.github.chefn3ff.cosmic-applet-energy</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
-  <name>Power</name>
+  <name>Energy</name>
   <summary>Battery, charge limit and power profile on your panel</summary>
   <description>
     <p>
@@ -14,24 +14,24 @@
   </description>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/chefn3ff/cosmic-applet-power/main/screenshots/popup.png</image>
+      <image>https://raw.githubusercontent.com/chefn3ff/cosmic-applet-energy/main/screenshots/popup.png</image>
       <caption>Battery, history, charge limit and power profile in one popup</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/chefn3ff/cosmic-applet-power/main/screenshots/panel.png</image>
+      <image>https://raw.githubusercontent.com/chefn3ff/cosmic-applet-energy/main/screenshots/panel.png</image>
       <caption>The battery glyph in the panel, charging</caption>
     </screenshot>
   </screenshots>
-  <icon type="stock">io.github.chefn3ff.cosmic-applet-power</icon>
-  <url type="homepage">https://github.com/chefn3ff/cosmic-applet-power</url>
-  <url type="bugtracker">https://github.com/chefn3ff/cosmic-applet-power/issues</url>
+  <icon type="stock">io.github.chefn3ff.cosmic-applet-energy</icon>
+  <url type="homepage">https://github.com/chefn3ff/cosmic-applet-energy</url>
+  <url type="bugtracker">https://github.com/chefn3ff/cosmic-applet-energy/issues</url>
   <developer id="io.github.chefn3ff">
     <name>chefn3ff</name>
   </developer>
-  <launchable type="desktop-id">io.github.chefn3ff.cosmic-applet-power.desktop</launchable>
+  <launchable type="desktop-id">io.github.chefn3ff.cosmic-applet-energy.desktop</launchable>
   <provides>
     <id>com.system76.CosmicApplet</id>
-    <binary>cosmic-applet-power-ext</binary>
+    <binary>cosmic-applet-energy</binary>
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
@@ -39,7 +39,7 @@
       <description>
         <p>Omarchy-style redesign: a battery glyph in the panel, and a popup with battery history, screen-on time, an 80% charge limit with a one-time top-up, and power profiles.</p>
       </description>
-      <url type="details">https://github.com/chefn3ff/cosmic-applet-power/releases/tag/v0.3.0</url>
+      <url type="details">https://github.com/chefn3ff/cosmic-applet-energy/releases/tag/v0.3.0</url>
     </release>
   </releases>
   <categories>

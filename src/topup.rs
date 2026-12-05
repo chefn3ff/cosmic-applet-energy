@@ -60,7 +60,7 @@ fn state_file() -> Option<PathBuf> {
         .or_else(|| {
             std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state"))
         })?;
-    Some(base.join("cosmic-applet-power").join("top-up-pending"))
+    Some(base.join("cosmic-applet-energy").join("top-up-pending"))
 }
 
 const RESTORING: &str = "restoring";

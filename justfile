@@ -1,5 +1,5 @@
-name := 'cosmic-applet-power-ext'
-appid := 'io.github.chefn3ff.cosmic-applet-power'
+name := 'cosmic-applet-energy'
+appid := 'io.github.chefn3ff.cosmic-applet-energy'
 
 # Per-user install by default: no sudo, and ~/.local/bin is on the COSMIC
 # session PATH. Override with `just prefix=/usr/local install` if ever needed.

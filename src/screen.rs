@@ -155,7 +155,7 @@ fn state_file() -> Option<PathBuf> {
         .or_else(|| {
             std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state"))
         })?;
-    Some(base.join("cosmic-applet-power").join("screen-on"))
+    Some(base.join("cosmic-applet-energy").join("screen-on"))
 }
 
 #[cfg(test)]
@@ -238,7 +238,7 @@ mod tests {
     #[test]
     fn any_screen_on_reads_connected_powered_displays() {
         let dir =
-            std::env::temp_dir().join(format!("cosmic-applet-power-drm-{}", std::process::id()));
+            std::env::temp_dir().join(format!("cosmic-applet-energy-drm-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         for (name, status, dpms) in [
             ("card1-eDP-1", "connected", "Off"),

@@ -1,7 +1,7 @@
 # Power applet for the COSMIC desktop
 
-[![CI](https://github.com/chefn3ff/cosmic-applet-power/actions/workflows/ci.yml/badge.svg)](https://github.com/chefn3ff/cosmic-applet-power/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/chefn3ff/cosmic-applet-power)](https://github.com/chefn3ff/cosmic-applet-power/releases/latest)
+[![CI](https://github.com/chefn3ff/cosmic-applet-energy/actions/workflows/ci.yml/badge.svg)](https://github.com/chefn3ff/cosmic-applet-energy/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/chefn3ff/cosmic-applet-energy)](https://github.com/chefn3ff/cosmic-applet-energy/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 A COSMIC panel applet for laptop power in an Omarchy-style popup: battery state, a day of history, a charge limit and the power profile, in one place. Forked from [AceMythos/cosmic-power-monitor](https://github.com/AceMythos/cosmic-power-monitor).
@@ -50,7 +50,7 @@ journalctl --user -f | grep -i power
 ```
 
 When running from source, logs appear directly in the terminal. Default level is
-`info`; use `cargo build --release && RUST_LOG=debug ./target/release/cosmic-applet-power-ext`
+`info`; use `cargo build --release && RUST_LOG=debug ./target/release/cosmic-applet-energy`
 for verbose detail (per-poll readings, battery selection) or `RUST_LOG=warn` for
 errors only.
 

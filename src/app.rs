@@ -15,7 +15,7 @@ use crate::screen::{self, ScreenLog};
 use crate::style;
 use crate::topup::{self, Phase, Step};
 
-const ID: &str = "io.github.chefn3ff.cosmic-applet-power";
+const ID: &str = "io.github.chefn3ff.cosmic-applet-energy";
 
 /// The popup shows live watts, so it polls fast while open. The panel glyph
 /// only shows the charge level, which moves slowly, so a closed popup polls

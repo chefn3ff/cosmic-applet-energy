@@ -19,9 +19,12 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 
 ### Changed
 
-- The binary and packages are now `cosmic-applet-power-ext` (was
-  `cosmic-ext-applet-power`). The app ID is unchanged, so the panel entry
-  carries over.
+- Renamed to `cosmic-applet-energy`: the crate, binary, packages, app ID
+  (`io.github.chefn3ff.cosmic-applet-energy`) and GitHub repository. The
+  applet shows as "Energy" in COSMIC Settings. The name clashes with no
+  applet COSMIC ships (it owns `cosmic-applet-power` and
+  `cosmic-applet-battery`). Saved screen-on history and top-up state now live
+  in `~/.local/state/cosmic-applet-energy`.
 
 ## [0.3.0] - 2026-12-05
 
@@ -105,5 +108,5 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 - Flatpak manifest and sources script, the old 1.x screenshots, and the
   Polish and Portuguese translations.
 
-[Unreleased]: https://github.com/chefn3ff/cosmic-applet-power/compare/v0.3.0...HEAD
-[0.3.0]: https://github.com/chefn3ff/cosmic-applet-power/compare/b30c1f4...v0.3.0
+[Unreleased]: https://github.com/chefn3ff/cosmic-applet-energy/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/chefn3ff/cosmic-applet-energy/compare/b30c1f4...v0.3.0
