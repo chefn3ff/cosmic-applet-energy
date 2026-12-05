@@ -10,6 +10,8 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
 ### Added
 
 - Popup header in the Omarchy style: an upright battery icon, the "Battery"
@@ -89,3 +91,6 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 - The 30-minute power trend, per-battery bars, temperature and cycle count.
 - Flatpak manifest and sources script, the old 1.x screenshots, and the
   Polish and Portuguese translations.
+
+[Unreleased]: https://github.com/chefn3ff/cosmic-applet-power/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/chefn3ff/cosmic-applet-power/compare/b30c1f4...v0.3.0

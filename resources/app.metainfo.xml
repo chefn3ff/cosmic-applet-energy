@@ -34,6 +34,14 @@
     <binary>cosmic-ext-applet-power</binary>
   </provides>
   <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.3.0" date="2026-12-05">
+      <description>
+        <p>Omarchy-style redesign: a battery glyph in the panel, and a popup with battery history, screen-on time, an 80% charge limit with a one-time top-up, and power profiles.</p>
+      </description>
+      <url type="details">https://github.com/chefn3ff/cosmic-applet-power/releases/tag/v0.3.0</url>
+    </release>
+  </releases>
   <categories>
     <category>Utility</category>
   </categories>
