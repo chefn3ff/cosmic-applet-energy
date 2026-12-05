@@ -53,9 +53,9 @@ jobs:
       - name: Package tarball
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          PKG="cosmic-ext-applet-power-${VERSION}-x86_64-linux"
+          PKG="cosmic-applet-power-ext-${VERSION}-x86_64-linux"
           mkdir -p "dist/${PKG}"
-          cp target/release/cosmic-ext-applet-power "dist/${PKG}/"
+          cp target/release/cosmic-applet-power-ext "dist/${PKG}/"
           cp README.md LICENSE "dist/${PKG}/"
           cp -r resources "dist/${PKG}/"
           tar -czf "dist/${PKG}.tar.gz" -C dist "${PKG}"

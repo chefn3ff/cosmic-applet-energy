@@ -17,6 +17,12 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
   checksums, with the changelog section as its notes.
 - README badges for CI, the latest release and the license.
 
+### Changed
+
+- The binary and packages are now `cosmic-applet-power-ext` (was
+  `cosmic-ext-applet-power`). The app ID is unchanged, so the panel entry
+  carries over.
+
 ## [0.3.0] - 2026-12-05
 
 ### Added

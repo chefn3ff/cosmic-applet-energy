@@ -2,7 +2,7 @@
 Name=Power
 Comment=Battery, charge limit and power profile on your panel
 Type=Application
-Exec=cosmic-ext-applet-power
+Exec=cosmic-applet-power-ext
 Terminal=false
 Categories=Utility;X-COSMIC;
 Keywords=COSMIC;Power;Battery;Watts;Profile;

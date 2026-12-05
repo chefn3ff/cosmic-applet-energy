@@ -31,7 +31,7 @@
   <launchable type="desktop-id">io.github.chefn3ff.cosmic-applet-power.desktop</launchable>
   <provides>
     <id>com.system76.CosmicApplet</id>
-    <binary>cosmic-ext-applet-power</binary>
+    <binary>cosmic-applet-power-ext</binary>
   </provides>
   <content_rating type="oars-1.1" />
   <releases>

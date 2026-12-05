@@ -50,7 +50,7 @@ journalctl --user -f | grep -i power
 ```
 
 When running from source, logs appear directly in the terminal. Default level is
-`info`; use `cargo build --release && RUST_LOG=debug ./target/release/cosmic-ext-applet-power`
+`info`; use `cargo build --release && RUST_LOG=debug ./target/release/cosmic-applet-power-ext`
 for verbose detail (per-poll readings, battery selection) or `RUST_LOG=warn` for
 errors only.
 
