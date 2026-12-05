@@ -10,6 +10,12 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 
 ## [Unreleased]
 
+### Changed
+
+- README: a state diagram of the one-time top-up (`docs/top-up.html`,
+  `docs/top-up.png`) with how it fails safe, and the glibc 2.39 floor of the
+  release packages.
+
 ## [0.3.2] - 2026-12-05
 
 ### Fixed

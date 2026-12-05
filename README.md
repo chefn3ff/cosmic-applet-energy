@@ -26,9 +26,15 @@ Needs Pop!_OS with COSMIC and system76-power for the charge limit. The profile b
 
 The applet reads the battery from the kernel on every poll: every 250 ms while the popup is open and every 5 s while it is closed. At most every 5 s it also checks whether a display is on, which builds the screen-on time. While the popup is open it re-reads the charge limit and power profile from system76-power every 2 s, so a change made elsewhere shows up, and the UPower charge history once a minute. The only things it changes are the charge limit and the power profile. It changes them when you click, and on its own in one case: when a "Top up to 100% once" finishes or is cancelled, it puts back the limit you had before, retrying every 2 s with the popup open and every 30 s with it closed until system76-power reads it back. Screen-on time and a pending top-up are saved in `~/.local/state/cosmic-applet-energy`, so a restart keeps them. The diagram source is [docs/architecture.html](docs/architecture.html).
 
+## How the one-time top-up works
+
+![How "Top up to 100% once" works](docs/top-up.png)
+
+"Top up to 100% once" saves the limit you have now, sets the thresholds to 99/100 and charges to full. When the battery reports full, or you cancel, it writes your saved limit back and keeps retrying until system76-power reads it back, then forgets the top-up. The phase and the saved limit live in `~/.local/state/cosmic-applet-energy/top-up-pending`, written to a temp file and renamed so a crash can't leave half a file. If that file is ever damaged or unreadable, the applet restores your limit and never goes on charging to 100%. While any change is in flight the controls stay locked until the daemon reads it back, so a quick cancel can't act on old readings. The diagram source is [docs/top-up.html](docs/top-up.html).
+
 ## Install from a release
 
-Each [release](https://github.com/chefn3ff/cosmic-applet-energy/releases/latest) has a `.deb`, an `.rpm`, a binary tarball and `checksums.txt`:
+Each [release](https://github.com/chefn3ff/cosmic-applet-energy/releases/latest) has a `.deb`, an `.rpm`, a binary tarball and `checksums.txt`. They are built on Ubuntu 24.04, so they need glibc 2.39 or newer: Pop!_OS 24.04 and later.
 
 ```bash
 sha256sum -c checksums.txt --ignore-missing
