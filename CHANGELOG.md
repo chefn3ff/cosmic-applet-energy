@@ -10,6 +10,8 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-05
+
 ### Added
 
 - GitHub Actions: CI checks formatting, clippy and the tests on every push,
@@ -25,6 +27,8 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
   applet COSMIC ships (it owns `cosmic-applet-power` and
   `cosmic-applet-battery`). Saved screen-on history and top-up state now live
   in `~/.local/state/cosmic-applet-energy`.
+- New README and metainfo screenshots, taken after almost a day of real use:
+  battery history with drain and charge, screen-on time and Used (24h).
 
 ## [0.3.0] - 2026-12-05
 
@@ -108,5 +112,6 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 - Flatpak manifest and sources script, the old 1.x screenshots, and the
   Polish and Portuguese translations.
 
-[Unreleased]: https://github.com/chefn3ff/cosmic-applet-energy/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/chefn3ff/cosmic-applet-energy/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/chefn3ff/cosmic-applet-energy/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/chefn3ff/cosmic-applet-energy/compare/b30c1f4...v0.3.0

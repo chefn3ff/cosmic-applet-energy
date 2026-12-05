@@ -35,6 +35,12 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.3.1" date="2026-12-05">
+      <description>
+        <p>Renamed to Energy (cosmic-applet-energy), with CI and packaged releases: a binary tarball, a .deb and an .rpm.</p>
+      </description>
+      <url type="details">https://github.com/chefn3ff/cosmic-applet-energy/releases/tag/v0.3.1</url>
+    </release>
     <release version="0.3.0" date="2026-12-05">
       <description>
         <p>Omarchy-style redesign: a battery glyph in the panel, and a popup with battery history, screen-on time, an 80% charge limit with a one-time top-up, and power profiles.</p>
