@@ -185,8 +185,14 @@ impl PowerMonitor {
             ]
             .spacing(2),
             Space::new().width(Length::Fill),
-            style::label(format!("{:.0}%", data.percentage), 40, style::TEXT)
-                .font(style::mono_bold()),
+            // Top-aligned and a step down in size, so it sits beside the
+            // title rather than dominating the row, as in the mockup.
+            container(
+                style::label(format!("{:.0}%", data.percentage), 32, style::TEXT)
+                    .font(style::mono_bold()),
+            )
+            .height(Length::Fill)
+            .align_y(Alignment::Start),
         ]
         .spacing(14)
         .align_y(Alignment::Center);

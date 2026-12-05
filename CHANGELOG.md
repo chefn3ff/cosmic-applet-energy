@@ -57,6 +57,8 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 - Closer to the mockup: the status line is larger and bright, the
   charge-limit label is dim like the other labels, and Power-saver has a
   leaf icon instead of a gauge.
+- The header percentage is a step smaller (32 px, was 40 px) and sits at the
+  top of the row beside the title, as in the mockup.
 - README and metainfo show the new popup and panel glyph.
 - Time to full and the charging rate always show. While the battery holds at
   its limit they read "—" and "0W".
