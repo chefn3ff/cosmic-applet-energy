@@ -141,21 +141,12 @@ impl ScreenLog {
         let Some(path) = state_file() else {
             return Err(std::io::Error::other("no HOME or XDG_STATE_HOME"));
         };
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        fs::write(path, self.to_text())
+        crate::state::write_atomic(&path, &self.to_text())
     }
 }
 
 fn state_file() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .or_else(|| {
-            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state"))
-        })?;
-    Some(base.join("cosmic-applet-energy").join("screen-on"))
+    crate::state::file("screen-on")
 }
 
 #[cfg(test)]

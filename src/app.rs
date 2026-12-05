@@ -45,7 +45,7 @@ const DRM: &str = "/sys/class/drm";
 
 /// "Charge to only 80%": system76-power stops at 80% and resumes below 70%.
 /// Off restores its full-charge profile (90/100).
-const LIMIT_ON: (u8, u8) = (70, 80);
+const LIMIT_ON: (u8, u8) = topup::LIMIT;
 const LIMIT_OFF: (u8, u8) = (90, 100);
 
 /// The profiles in the mockup's order, with their label keys.
@@ -73,8 +73,16 @@ pub struct PowerMonitor {
     power: PowerState,
     history: Vec<Sample>,
     /// A control change in flight: the controls stay disabled until the
-    /// daemon answers, so a double click can't race itself.
+    /// daemon's readback after the write arrives, so a click can't act on
+    /// thresholds from before the change.
     busy: bool,
+    /// Id of the last threshold and profile read started.
+    reads: u32,
+    /// Reads with an id up to this one started before the latest write, so
+    /// their answer may predate it and is ignored.
+    stale_below: u32,
+    /// The read that confirms the latest write; it ends `busy`.
+    readback: Option<u32>,
     /// The last failed change, shown under the controls until the next one.
     error: Option<String>,
     /// Readings since the popup opened, to pace the D-Bus refreshes.
@@ -97,7 +105,8 @@ pub enum Message {
     PopupClosed(Id),
     Update(BatteryData),
     NoBattery,
-    Power(PowerState),
+    /// A threshold and profile read, with the id it was started under.
+    Power(u32, PowerState),
     History(Result<Vec<Sample>, String>),
     SetLimit(bool),
     SetTopUp(bool),
@@ -135,16 +144,30 @@ impl PowerMonitor {
         Ok(())
     }
 
+    /// Starts a threshold and profile read, tagged with a fresh id.
+    fn read_power(&mut self) -> Task<Action<Message>> {
+        self.reads = self.reads.wrapping_add(1);
+        power_task(self.reads)
+    }
+
+    /// Marks a change as in flight: controls lock, and any read already
+    /// running is treated as older than the change.
+    fn begin_write(&mut self) {
+        self.busy = true;
+        self.stale_below = self.reads;
+        self.readback = None;
+    }
+
     /// Compares the daemon's thresholds with what the top-up phase wants and
     /// sends a correction, or ends a confirmed restore.
     fn reconcile(&mut self) -> Task<Action<Message>> {
         if self.busy {
             return Task::none();
         }
-        match topup::reconcile(self.top_up, self.power.thresholds, LIMIT_ON) {
+        match topup::reconcile(self.top_up, self.power.thresholds) {
             Step::Nothing => Task::none(),
             Step::Write(thresholds) => {
-                self.busy = true;
+                self.begin_write();
                 thresholds_task(thresholds)
             }
             Step::Done => {
@@ -294,8 +317,8 @@ impl PowerMonitor {
                         .font(style::mono_italic())
                         .width(Length::Fill),
                     toggle(
-                        self.top_up == Phase::Active,
-                        (!self.busy).then_some(Message::SetTopUp(self.top_up != Phase::Active)),
+                        self.top_up.is_active(),
+                        (!self.busy).then_some(Message::SetTopUp(!self.top_up.is_active())),
                     ),
                 ]
                 .align_y(Alignment::Center),
@@ -921,8 +944,8 @@ impl canvas::Program<Message, Theme> for PanelGlyph {
     }
 }
 
-fn power_task() -> Task<Action<Message>> {
-    Task::perform(power::read_state(), Message::Power).map(Action::App)
+fn power_task(id: u32) -> Task<Action<Message>> {
+    Task::perform(power::read_state(), move |state| Message::Power(id, state)).map(Action::App)
 }
 
 fn history_task(battery: Option<&BatteryData>) -> Task<Action<Message>> {
@@ -965,8 +988,10 @@ impl cosmic::Application for PowerMonitor {
     }
 
     fn init(core: Core, _flags: Self::Flags) -> (Self, Task<Action<Self::Message>>) {
-        log::info!("Starting Power applet");
-        let app = PowerMonitor {
+        log::info!("Starting Energy applet");
+        // A v0.3.0 install kept its state under the old name.
+        crate::state::migrate();
+        let mut app = PowerMonitor {
             core,
             top_up: topup::load(),
             screen: ScreenLog::load(),
@@ -975,7 +1000,8 @@ impl cosmic::Application for PowerMonitor {
         app.apply_poll_interval();
         // Read the thresholds right away: a top-up or restore that was in
         // flight when the applet last stopped picks up from here.
-        (app, Task::batch([poll_task(), power_task()]))
+        let read = app.read_power();
+        (app, Task::batch([poll_task(), read]))
     }
 
     fn on_close_requested(&self, id: Id) -> Option<Message> {
@@ -1011,7 +1037,7 @@ impl cosmic::Application for PowerMonitor {
                     Task::batch([
                         get_popup(popup_settings),
                         poll_task(),
-                        power_task(),
+                        self.read_power(),
                         history_task(self.battery.as_ref()),
                     ])
                 };
@@ -1038,16 +1064,17 @@ impl cosmic::Application for PowerMonitor {
                         .join(", ")
                 );
                 let finished_top_up =
-                    self.top_up == Phase::Active && topup::finished(&data.status, data.percentage);
+                    self.top_up.is_active() && topup::finished(&data.status, data.percentage);
                 self.battery = Some(data);
 
                 if finished_top_up {
                     log::info!("top-up finished, restoring the charge limit");
                     // Moving to Restoring is saved before anything is sent;
                     // the restore itself is retried until it reads back.
-                    if let Err(e) = self.set_phase(Phase::Restoring) {
+                    let restore = self.top_up.restore();
+                    if let Err(e) = self.set_phase(restore) {
                         self.error = Some(e);
-                        self.top_up = Phase::Restoring;
+                        self.top_up = restore;
                     }
                     return self.reconcile();
                 }
@@ -1062,7 +1089,7 @@ impl cosmic::Application for PowerMonitor {
                     None
                 };
                 if check_every.is_some_and(|every| self.ticks.is_multiple_of(every)) && !self.busy {
-                    tasks.push(power_task());
+                    tasks.push(self.read_power());
                 }
                 if self.popup.is_some() && self.ticks.is_multiple_of(HISTORY_EVERY) {
                     tasks.push(history_task(self.battery.as_ref()));
@@ -1075,14 +1102,25 @@ impl cosmic::Application for PowerMonitor {
                 }
                 self.battery = None;
             }
-            Message::Power(state) => {
-                if !self.busy {
-                    self.power = state;
-                    if std::mem::take(&mut self.hold_retry) {
+            Message::Power(id, state) => {
+                // A read that started before the latest change may show the
+                // thresholds from before it: acting on those is how a cancel
+                // used to confirm a restore that never happened.
+                if id <= self.stale_below {
+                    return Task::none();
+                }
+                if self.busy {
+                    if self.readback != Some(id) {
                         return Task::none();
                     }
-                    return self.reconcile();
+                    self.busy = false;
+                    self.readback = None;
                 }
+                self.power = state;
+                if std::mem::take(&mut self.hold_retry) {
+                    return Task::none();
+                }
+                return self.reconcile();
             }
             Message::History(result) => match result {
                 Ok(samples) => self.history = samples,
@@ -1098,21 +1136,26 @@ impl cosmic::Application for PowerMonitor {
                         return Task::none();
                     }
                 }
-                self.busy = true;
+                self.begin_write();
                 return thresholds_task(if on { LIMIT_ON } else { LIMIT_OFF });
             }
             Message::SetTopUp(on) => {
                 self.error = None;
                 // On lifts the limit for this charge; off puts it back. The
                 // phase is saved first, and reconcile does the sending.
-                if let Err(e) = self.set_phase(if on { Phase::Active } else { Phase::Restoring }) {
+                let phase = if on {
+                    Phase::Active(topup::limit_to_restore(self.power.thresholds))
+                } else {
+                    self.top_up.restore()
+                };
+                if let Err(e) = self.set_phase(phase) {
                     self.error = Some(e);
                     return Task::none();
                 }
                 return self.reconcile();
             }
             Message::SetProfile(profile) => {
-                self.busy = true;
+                self.begin_write();
                 self.error = None;
                 return Task::perform(power::set_profile(profile), |result| {
                     Message::Applied(result.map_err(|e| {
@@ -1123,11 +1166,13 @@ impl cosmic::Application for PowerMonitor {
                 .map(Action::App);
             }
             Message::Applied(result) => {
-                self.busy = false;
                 self.error = result.err();
                 self.hold_retry = self.error.is_some();
                 // Show what the daemon holds now, never what was asked for.
-                return power_task();
+                // The controls unlock only when this read comes back.
+                let read = self.read_power();
+                self.readback = Some(self.reads);
+                return read;
             }
         }
         Task::none()
@@ -1266,9 +1311,64 @@ mod tests {
         assert_eq!(app.power.active_profile.as_deref(), Some("balanced"));
 
         let _ = app.update(Message::Applied(Err("refused".into())));
-        assert!(!app.busy);
+        assert!(app.busy, "controls stay locked until the readback lands");
         assert_eq!(app.error.as_deref(), Some("refused"));
+        let _ = app.update(Message::Power(app.reads, state.clone()));
+        assert!(!app.busy);
         assert_eq!(app.power, state, "the popup keeps showing the real state");
+    }
+
+    #[test]
+    fn cancel_right_after_a_top_up_starts_still_restores_the_limit() {
+        use cosmic::Application;
+        // Keep the test's state file out of the real ~/.local/state.
+        let dir = std::env::temp_dir().join(format!(
+            "cosmic-applet-energy-race-test-{}",
+            std::process::id()
+        ));
+        std::env::set_var("XDG_STATE_HOME", &dir);
+        let custom = (50, 60);
+        let mut app = applet_with(PowerState {
+            thresholds: Some(custom),
+            ..Default::default()
+        });
+
+        // A paced read is already in flight when the top-up is clicked.
+        let _ = app.read_power();
+        let early = app.reads;
+        let _ = app.update(Message::SetTopUp(true));
+        assert_eq!(app.top_up, Phase::Active(custom));
+        assert!(app.busy);
+
+        // The write lands; its readback is now in flight.
+        let _ = app.update(Message::Applied(Ok(())));
+        assert!(app.busy, "no cancel can be clicked before the readback");
+
+        // The older read answers with the thresholds from before the write.
+        let _ = app.update(Message::Power(
+            early,
+            PowerState {
+                thresholds: Some(custom),
+                ..Default::default()
+            },
+        ));
+        assert!(app.busy, "a read from before the write is ignored");
+        assert_eq!(app.top_up, Phase::Active(custom));
+
+        // The readback shows the top-up; now the cancel goes through.
+        let _ = app.update(Message::Power(
+            app.reads,
+            PowerState {
+                thresholds: Some(topup::TOP_UP),
+                ..Default::default()
+            },
+        ));
+        assert!(!app.busy);
+        let _ = app.update(Message::SetTopUp(false));
+        assert_eq!(app.top_up, Phase::Restoring(custom));
+        assert!(app.busy, "the saved limit is being written back");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

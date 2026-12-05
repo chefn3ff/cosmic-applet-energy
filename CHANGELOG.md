@@ -10,11 +10,33 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-05
+
+### Fixed
+
+- Release packages run on Pop!_OS 24.04 again. v0.3.1 was built on Ubuntu
+  26.04 and needed glibc 2.43; releases now build on Ubuntu 24.04 (glibc 2.39).
+- The popup is readable under a light COSMIC theme: it keeps a dark surface
+  instead of taking the light theme's background behind its white text.
+- Cancelling a top-up right after starting it no longer leaves the charger at
+  99/100. The controls stay locked until the daemon reads back each change,
+  and a threshold read that started before a change is ignored.
+- A top-up puts back the limit that was set before it (for example 50/60)
+  rather than always 70/80.
+- State files are written to a temp file and renamed, so a crash can't leave
+  them half-written, and a damaged or unreadable top-up file restores the
+  limit instead of charging to 100%.
+- After upgrading from v0.3.0, a pending top-up and the screen-on history move
+  over from `~/.local/state/cosmic-applet-power`.
+
 ### Changed
 
 - README: an architecture diagram (`docs/architecture.html`, `docs/architecture.png`),
   install steps for the release packages, the "Energy" name in the panel
-  steps and the open and closed poll rates.
+  steps, the open and closed poll rates, when the applet writes on its own,
+  and `libwayland-dev` in the build dependencies. The startup log says
+  Energy.
+- CI builds with `--locked` on Ubuntu 24.04, like the release.
 
 ## [0.3.1] - 2026-12-05
 
@@ -118,6 +140,7 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 - Flatpak manifest and sources script, the old 1.x screenshots, and the
   Polish and Portuguese translations.
 
-[Unreleased]: https://github.com/chefn3ff/cosmic-applet-energy/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/chefn3ff/cosmic-applet-energy/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/chefn3ff/cosmic-applet-energy/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/chefn3ff/cosmic-applet-energy/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/chefn3ff/cosmic-applet-energy/compare/b30c1f4...v0.3.0

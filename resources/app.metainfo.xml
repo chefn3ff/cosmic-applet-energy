@@ -35,6 +35,12 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.3.2" date="2026-12-05">
+      <description>
+        <p>Packages run on Pop!_OS 24.04 again, the popup stays readable in a light theme, and the one-time top-up always puts your own charge limit back, even after a quick cancel or a crash.</p>
+      </description>
+      <url type="details">https://github.com/chefn3ff/cosmic-applet-energy/releases/tag/v0.3.2</url>
+    </release>
     <release version="0.3.1" date="2026-12-05">
       <description>
         <p>Renamed to Energy (cosmic-applet-energy), with CI and packaged releases: a binary tarball, a .deb and an .rpm.</p>

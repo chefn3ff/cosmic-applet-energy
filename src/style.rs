@@ -50,20 +50,38 @@ pub fn level_color(level: f32, normal: Color) -> Color {
     }
 }
 
-/// The popup's own background: the desktop's dark base color, always opaque.
+/// The popup's background in a light desktop theme. Every text and control
+/// color above is near-white, so the popup stays dark the way the Omarchy
+/// mockup is, whatever the theme.
+const LIGHT_THEME_SURFACE: Color = Color::from_rgb(0.11, 0.11, 0.12);
+
+/// The popup's own background: the desktop's dark base color, always opaque,
+/// or a fixed dark one under a light theme.
 /// A transparent COSMIC theme would otherwise let windows show through the
 /// text, which the mockup's solid panel never does.
 pub fn surface(theme: &cosmic::Theme) -> cosmic::widget::container::Style {
     let cosmic = theme.cosmic();
-    let mut base: Color = cosmic.background(false).base.into();
-    base.a = 1.0;
     cosmic::widget::container::Style {
-        background: Some(cosmic::iced::Background::Color(base)),
+        background: Some(cosmic::iced::Background::Color(surface_color(
+            cosmic.background(false).base.into(),
+            cosmic.is_dark,
+        ))),
         border: cosmic::iced::Border {
             radius: cosmic.corner_radii.radius_m.into(),
             ..Default::default()
         },
         ..Default::default()
+    }
+}
+
+fn surface_color(theme_base: Color, is_dark: bool) -> Color {
+    if is_dark {
+        Color {
+            a: 1.0,
+            ..theme_base
+        }
+    } else {
+        LIGHT_THEME_SURFACE
     }
 }
 
@@ -176,5 +194,35 @@ mod tests {
         assert_eq!(level_color(0.20, TEXT), TEXT);
         assert_eq!(level_color(0.15, TEXT), WARN);
         assert_eq!(level_color(0.05, TEXT), DANGER);
+    }
+
+    /// WCAG relative luminance, enough to compare text with its background.
+    fn luminance(c: Color) -> f32 {
+        let lin = |v: f32| {
+            if v <= 0.040_45 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    }
+
+    #[test]
+    fn popup_stays_dark_and_readable_under_a_light_theme() {
+        let light_base = Color::from_rgb(0.95, 0.95, 0.95);
+        let surface = surface_color(light_base, false);
+        assert_eq!(surface, LIGHT_THEME_SURFACE);
+        let contrast = (luminance(TEXT) + 0.05) / (luminance(surface) + 0.05);
+        assert!(contrast > 7.0, "text contrast {contrast:.1}:1");
+    }
+
+    #[test]
+    fn dark_theme_keeps_its_own_base_but_opaque() {
+        let dark_base = Color::from_rgba(0.1, 0.1, 0.15, 0.6);
+        assert_eq!(
+            surface_color(dark_base, true),
+            Color::from_rgb(0.1, 0.1, 0.15)
+        );
     }
 }

@@ -14,7 +14,9 @@ env:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Pop!_OS 24.04 ships glibc 2.39: build on the same Ubuntu base, never
+    # ubuntu-latest, or the binary needs a newer glibc than the target has.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -41,7 +43,7 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: cargo clippy
-        run: cargo clippy --all-features --all-targets -- -D warnings
+        run: cargo clippy --locked --all-features --all-targets -- -D warnings
 
       - name: cargo test
-        run: cargo test --all
+        run: cargo test --locked --all

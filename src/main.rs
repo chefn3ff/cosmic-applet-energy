@@ -4,6 +4,7 @@ mod history;
 mod localize;
 mod power;
 mod screen;
+mod state;
 mod style;
 mod topup;
 

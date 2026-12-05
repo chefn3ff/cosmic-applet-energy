@@ -18,13 +18,13 @@ A COSMIC panel applet for laptop power in an Omarchy-style popup: battery state,
 - **Battery saver:** "Charge to only 80%" (system76-power charge thresholds) and "Top up to 100% once", which lifts the limit for one full charge and then puts it back.
 - **Power profile:** Power-saver, Balanced and Performance through `net.hadess.PowerProfiles`.
 
-Needs Pop!_OS with COSMIC and system76-power for the charge limit and profiles. The battery readings work on any laptop.
+Needs Pop!_OS with COSMIC and system76-power for the charge limit. The profile buttons work with system76-power or power-profiles-daemon, which share the same D-Bus name, and the battery readings work on any laptop.
 
 ## How it fits together
 
 ![How the Energy applet works](docs/architecture.png)
 
-The applet reads the battery from the kernel on every poll: every 250 ms while the popup is open and every 5 s while it is closed. On the same poll it checks whether a display is on, which builds the screen-on time. While the popup is open it re-reads the charge limit and power profile from system76-power every 2 s, so a change made elsewhere shows up, and the UPower charge history once a minute. The only things it changes are the charge limit and the power profile, and only when you click. Screen-on time and a pending top-up are saved in `~/.local/state/cosmic-applet-energy`, so a restart keeps them. The diagram source is [docs/architecture.html](docs/architecture.html).
+The applet reads the battery from the kernel on every poll: every 250 ms while the popup is open and every 5 s while it is closed. At most every 5 s it also checks whether a display is on, which builds the screen-on time. While the popup is open it re-reads the charge limit and power profile from system76-power every 2 s, so a change made elsewhere shows up, and the UPower charge history once a minute. The only things it changes are the charge limit and the power profile. It changes them when you click, and on its own in one case: when a "Top up to 100% once" finishes or is cancelled, it puts back the limit you had before, retrying every 2 s with the popup open and every 30 s with it closed until system76-power reads it back. Screen-on time and a pending top-up are saved in `~/.local/state/cosmic-applet-energy`, so a restart keeps them. The diagram source is [docs/architecture.html](docs/architecture.html).
 
 ## Install from a release
 
@@ -39,7 +39,7 @@ sudo apt install ./cosmic-applet-energy_*_amd64.deb
 
 ```bash
 # System deps (once)
-sudo apt install libxkbcommon-dev libfontconfig-dev libfreetype-dev libexpat1-dev cmake pkgconf just
+sudo apt install libxkbcommon-dev libwayland-dev libfontconfig-dev libfreetype-dev libexpat1-dev cmake pkgconf just
 
 just            # release build
 just test       # unit tests
@@ -53,7 +53,7 @@ Then add **Energy** to your panel via COSMIC Settings -> Desktop -> Panel -> Add
 
 The applet reads `power_now` from the kernel power-supply interface in `/sys/class/power_supply/`. It aggregates every **system** battery the kernel reports as `type=Battery` that exposes a battery reading (`capacity`, `energy_now`, or `charge_now`), summing their energy and power. Peripheral batteries (stylus, headset, gamepad) are skipped: drivers mark them with `scope=Device` or name them `hid-<id>-battery-<n>`, and counting a 0% peripheral would drag the panel reading down. If a machine reports only peripheral batteries, the applet falls back to those instead of reporting nothing. If `power_now` is unavailable, it derives watts from `current_now * voltage_now`.
 
-The number is battery charge/discharge power, not total system draw. The label shows `—` when no rate is available, `✓ Full` when fully charged, and `Stopped` when the battery reports no power while charging or not charging. The applet polls every 250 ms while the popup is open and every 5 s while it is closed.
+The Charging or Draining figure is battery charge/discharge power, not total system draw, and it reads `0W` when the battery is full or held at the limit. Time to full or time left shows `—` when there is nothing to count down. The applet polls every 250 ms while the popup is open and every 5 s while it is closed.
 
 ## Debugging / Logs
 
