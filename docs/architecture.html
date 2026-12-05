@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How the Energy applet works · Architecture</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 1040px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · cosmic-applet-energy</p>
+    <h1>How the Energy applet works</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1040 480" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-title architecture-desc">
+        <title id="architecture-title">How the Energy applet works</title>
+        <desc id="architecture-desc">The COSMIC panel launches the Energy applet, which reads battery and display state from the kernel on every poll, reads charge history from UPower each minute, reads and sets the charge limit and power profile through system76-power, and keeps screen-on time and a pending top-up in state files.</desc>
+        <defs>
+          <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.10)"/>
+          </pattern>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-both" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto-start-reverse"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto-start-reverse"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+        <rect width="100%" height="100%" fill="url(#dots)" opacity="0.55"/>
+
+        <!-- Zones (bg -> zones -> arrows -> nodes) -->
+        <rect x="64" y="296" width="424" height="112" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="232" y="300" width="88" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="276" y="309" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">KERNEL · SYSFS</text>
+
+        <rect x="536" y="296" width="440" height="112" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="716" y="300" width="80" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="756" y="309" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">SYSTEM D-BUS</text>
+
+        <!-- Arrows -->
+        <!-- Panel -> applet -->
+        <line x1="232" y1="104" x2="416" y2="104" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Applet <-> state files (dashed: saved state) -->
+        <line x1="624" y1="104" x2="808" y2="104" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-start="url(#arrow-both)" marker-end="url(#arrow-both)"/>
+        <!-- Applet -> battery (outer left) -->
+        <path d="M 456,144 V 184 Q 456,192 448,192 H 180 Q 172,192 172,200 V 328" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Applet -> displays (inner left) -->
+        <path d="M 500,144 V 208 Q 500,216 492,216 H 388 Q 380,216 380,224 V 328" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Applet <-> system76-power (focal path: the only writes) -->
+        <path d="M 540,144 V 208 Q 540,216 548,216 H 636 Q 644,216 644,224 V 328" fill="none" stroke="#bf4520" stroke-width="1.4" marker-start="url(#arrow-accent)" marker-end="url(#arrow-accent)"/>
+        <!-- Applet -> UPower (outer right) -->
+        <path d="M 584,144 V 184 Q 584,192 592,192 H 844 Q 852,192 852,200 V 328" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Arrow labels (beside vertical segments, 8-10px gap) -->
+        <rect x="236" y="84" width="88" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="280" y="93" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">LAUNCH · CLICK</text>
+
+        <rect x="672" y="84" width="88" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="716" y="93" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SAVE · RESTORE</text>
+
+        <rect x="180" y="264" width="76" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="218" y="273" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">250 MS · 5 S</text>
+
+        <rect x="388" y="264" width="76" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="426" y="273" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">EACH READING</text>
+
+        <rect x="652" y="264" width="88" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="696" y="273" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">READ 2 S · SET</text>
+
+        <rect x="860" y="264" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="894" y="273" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">EVERY 1 MIN</text>
+
+        <!-- Node: COSMIC panel (input) -->
+        <rect x="80" y="72" width="152" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="80" y="72" width="152" height="64" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+        <rect x="88" y="80" width="32" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.40)" stroke-width="0.8"/>
+        <text x="104" y="89" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">HOST</text>
+        <text x="156" y="108" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">COSMIC panel</text>
+        <text x="156" y="124" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">glyph + popup host</text>
+
+        <!-- Node: Energy applet (focal) -->
+        <rect x="416" y="64" width="208" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="416" y="64" width="208" height="80" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="424" y="72" width="28" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+        <text x="438" y="81" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">APP</text>
+        <text x="520" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Energy applet</text>
+        <text x="520" y="122" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">poll loop · popup · controls</text>
+
+        <!-- Node: State files (store) -->
+        <rect x="808" y="72" width="152" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="808" y="72" width="152" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="816" y="80" width="32" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.50)" stroke-width="0.8"/>
+        <text x="832" y="89" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">FILE</text>
+        <text x="884" y="108" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">State files</text>
+        <text x="884" y="124" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">screen-on · top-up</text>
+
+        <!-- Node: Battery (external) -->
+        <rect x="80" y="328" width="184" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="80" y="328" width="184" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="88" y="336" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+        <text x="104" y="345" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">READ</text>
+        <text x="172" y="364" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Battery</text>
+        <text x="172" y="380" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">/sys/class/power_supply</text>
+
+        <!-- Node: Displays (external) -->
+        <rect x="288" y="328" width="184" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="288" y="328" width="184" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="296" y="336" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+        <text x="312" y="345" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">READ</text>
+        <text x="380" y="364" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Displays</text>
+        <text x="380" y="380" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">/sys/class/drm · dpms</text>
+
+        <!-- Node: system76-power (external, read + write) -->
+        <rect x="552" y="328" width="184" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="552" y="328" width="184" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="560" y="336" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+        <text x="576" y="345" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">R/W</text>
+        <text x="644" y="364" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">system76-power</text>
+        <text x="644" y="380" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">charge limit · profiles</text>
+
+        <!-- Node: UPower (external) -->
+        <rect x="760" y="328" width="184" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="760" y="328" width="184" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="768" y="336" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+        <text x="784" y="345" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">READ</text>
+        <text x="852" y="364" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">UPower</text>
+        <text x="852" y="380" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">24 h charge history</text>
+
+        <!-- Legend strip -->
+        <line x1="32" y1="432" x2="1008" y2="432" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <text x="32" y="452" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="112" y="444" width="16" height="12" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="136" y="453" fill="#2d3142" font-size="9" font-family="'Geist', sans-serif">The applet</text>
+
+        <line x1="248" y1="450" x2="276" y2="450" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="288" y="453" fill="#2d3142" font-size="9" font-family="'Geist', sans-serif">Reads, labelled with how often</text>
+
+        <line x1="476" y1="450" x2="508" y2="450" stroke="#bf4520" stroke-width="1.4" marker-start="url(#arrow-accent)" marker-end="url(#arrow-accent)"/>
+        <text x="520" y="453" fill="#2d3142" font-size="9" font-family="'Geist', sans-serif">Reads and writes: the only changes it makes</text>
+
+        <line x1="760" y1="450" x2="792" y2="450" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-start="url(#arrow-both)" marker-end="url(#arrow-both)"/>
+        <text x="804" y="453" fill="#2d3142" font-size="9" font-family="'Geist', sans-serif">Saved so a restart keeps it</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

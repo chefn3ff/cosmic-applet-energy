@@ -10,6 +10,12 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 
 ## [Unreleased]
 
+### Changed
+
+- README: an architecture diagram (`docs/architecture.html`, `docs/architecture.png`),
+  install steps for the release packages, the "Energy" name in the panel
+  steps and the open and closed poll rates.
+
 ## [0.3.1] - 2026-12-05
 
 ### Added
