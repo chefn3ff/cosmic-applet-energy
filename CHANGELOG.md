@@ -10,6 +10,13 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 
 ## [Unreleased]
 
+### Added
+
+- GitHub Actions: CI checks formatting, clippy and the tests on every push,
+  and a tagged release attaches a binary tarball, a `.deb`, an `.rpm` and
+  checksums, with the changelog section as its notes.
+- README badges for CI, the latest release and the license.
+
 ## [0.3.0] - 2026-12-05
 
 ### Added

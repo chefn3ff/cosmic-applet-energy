@@ -1,5 +1,9 @@
 # Power applet for the COSMIC desktop
 
+[![CI](https://github.com/chefn3ff/cosmic-applet-power/actions/workflows/ci.yml/badge.svg)](https://github.com/chefn3ff/cosmic-applet-power/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/chefn3ff/cosmic-applet-power)](https://github.com/chefn3ff/cosmic-applet-power/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 A COSMIC panel applet for laptop power in an Omarchy-style popup: battery state, a day of history, a charge limit and the power profile, in one place. Forked from [AceMythos/cosmic-power-monitor](https://github.com/AceMythos/cosmic-power-monitor).
 
 | Popup | Panel |
