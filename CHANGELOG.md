@@ -15,7 +15,7 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 - README: a state diagram of the one-time top-up (`docs/top-up.html`,
   `docs/top-up.png`) with how it fails safe, and the glibc 2.39 floor of the
   release packages.
-- Both diagrams use a near-black background that matches the popup, so they
+- Both diagrams use a near-black background with a blue accent, so they
   read the same in GitHub's light and dark themes.
 
 ## [0.3.2] - 2026-12-05
