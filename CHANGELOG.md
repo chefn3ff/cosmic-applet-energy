@@ -12,11 +12,11 @@ starting from its v0.2.2. Earlier history is in the upstream repository.
 
 ### Changed
 
-- README: a state diagram of the one-time top-up (`docs/top-up.html`,
-  `docs/top-up.png`) with how it fails safe, and the glibc 2.39 floor of the
-  release packages.
+- README: a state diagram of the one-time top-up (`docs/top-up.png`) with
+  how it fails safe, and the glibc 2.39 floor of the release packages.
 - Both diagrams use a near-black background with a blue accent, so they
-  read the same in GitHub's light and dark themes.
+  read the same in GitHub's light and dark themes. Only the PNGs are kept in
+  the repo; the README no longer links to the HTML diagram sources.
 
 ## [0.3.2] - 2026-12-05
 
